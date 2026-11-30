@@ -33,4 +33,4 @@ Local authentication does not certify hosted email delivery/redirect policy, a p
 
 `cold_call.cjs` checks the calls filter in all three recommendation modes, keyboard on/off, navigation/reload, unchanged non-call work, no premature future calls, protected meetings/callbacks, mobile toolbar widths, account-scoped preferences and no activation side effect from toggling.
 
-`call_labels.cjs` verifies read-only first/retry/continuation call titles, factual attribution, explicit promised callbacks, matching queue/snooze wording, two-session reload and conversation status independently across all seven pipeline stages.
+`call_labels.cjs` verifies read-only first/retry/continuation call titles, factual attribution, explicit promised callbacks, matching queue/opportunity/snooze wording, two-session reload and conversation status independently across all seven pipeline stages.
