@@ -1,3 +1,15 @@
+# Current update — 30 November 2026: daily call supply from existing work
+
+PR #37 is released at `d777edfae1edbd0c7dc5638e19578b3f15dc71dc`, READY `dpl_F1nKacmQ3QF9TgLR49h7iSxr7kBf`. The user starts calling at 09:00 and wants 100 actual dials. SELECT-only analysis of cloud revision 425 found 20 calls due at 09:00, one callback at 11:29, six callable reserve entries and 155 active prospects waiting on email work. The user authorised supplemental call tasks from existing queues when short. Work is isolated on `fix/active-call-supply` in `/workspace/salesos-call-supply`; see [rules](ACTIVE_CALL_SUPPLY.md).
+
+The planner supplements existing cold outreach toward the saved dial goal, with two-working-day same-contact cadence, warm/commitment/future-call protection, suppression/clearance checks and company/number dedupe. It preserves source email/LinkedIn work and creates no activity, XP, readiness change or reserve activation. Safe cloud adoption/saved actions can prepare tasks under this new explicit authorisation. Historical no-generation-on-view instructions still govern reserve activation. New call action validation rejects stale source/permission/commitment changes. No schema or dependency.
+
+The user also clarified that unknown turnover is acceptable, FX control is established on calls, and missing Lusha contacts should prompt screening more companies rather than treating companies as bad leads. Older audit wording about verified turnover/authority as prerequisites is superseded; current code already keeps unknown turnover eligible. Do not lower approved contact titles or fabricate clearance.
+
+Run install/build/all 31 suites, targeted/full fictional browser and final-head CI. Follow standing automatic release with fresh private recoverable workspace/private-budget backup, exact tested merge tree and intended repo/team/project, production READY/canonical alias, and preservation checks. The current request authorises concrete preparation of new call tasks for the real calling queue after compatible client deployment. Any such preparation must append validated tasks under a fresh revision/fingerprint guard and preserve every prior lead/task/activity/settings record; it is actual requested planning, never a production test. If the user has already loaded the new client and it prepared the queue, do not add duplicates.
+
+---
+
 # Current update — 27 November 2026: tool-generated lead-finder audit
 
 PR #36 is released at `e12476bef7c3ed40650987882bd1a5695453395b`. LUSHA_API_KEY was explicitly approved, stored server-only in Vercel Production and applied in READY deployment `dpl_7FVLEeA1jpvYR2a47ztX5RkRUXTW`; canonical https://salesos-up-next7.vercel.app/. Account-usage authentication and current pricing passed without contact searches. Older missing-key notes below are historical.
