@@ -60,6 +60,10 @@ The user has explicitly chosen to score prospects in ChatGPT and upload an enric
 
 ## Product management rule
 
+### Call wording must reflect recorded conversations — 30 November 2026
+
+The user clarified that generic “Follow-up call” wrongly implies previous conversation. Use read-only presentation of generic pending calls: First call attempt; Retry call — not yet spoken; Continue conversation only for a recorded conversation with the named contact. Show uncertain attribution explicitly. Keep promises/requested-callback retries and specific buyer objectives distinct. Display spoken/not-spoken status independently of all seven pipeline stages and eight readiness levels. Do not rewrite stored task titles, schedules, history, qualification or call accounting just to change UI wording. See [conversation history](docs/CONVERSATION_HISTORY.md).
+
 ### Approved manual commercial suitability — 30 November 2026
 
 The user requested a manual Small Business queue, named existing-record assignments/exceptions, seven research holds and five qualification priorities. The user clarified: **“the filter is meant to filter out obvious tiny companies not all of them”.** Normal cold-call Focus therefore admits unassessed companies for discovery; it excludes explicit Small Business placements, reviewed Below £1m FX assessments, research holds and manual exclusions. This supersedes the earlier Confirmed/Likely-only whitelist. Unknown turnover or FX volume is not a blocking reason, not a small-company classification and not proof of £1m+ FX. Preserve all existing channel, cadence, ownership and suppression checks. Do not infer annual FX from turnover/assets/headcount or automatically mark unknown companies small. Preserve genuine opportunities, existing confirmed FX qualification, meetings, promised callbacks, active conversations, all original tasks/history and CRM/opt-out restrictions. See [commercial suitability](docs/COMMERCIAL_SUITABILITY.md). Actual rollout assignments belong in private, revision-guarded metadata preparation, not committed production fixtures. No financial screening automation or new integration is authorised.
