@@ -1,3 +1,13 @@
+# Current update — 30 November 2026: truthful call titles
+
+PR #45 is released at `8889d0be90c9921777cc0e43c1127832825631af`, production READY `dpl_7RWx7TRYtbRmn5b2rKjT3cpnD7qe`; canonical alias, served core exclusion rule and frontend guidance verified. Build, all 33 suites and full local/GitHub fictional browser checks passed. Unknown FX is callable; explicit Small Business/below-FX/holds remain filtered with existing warm/promise exceptions. No production data writes, migration or draft assessments were applied. Historical whitelist instructions below remain superseded by the user's correction in AGENTS.md.
+
+The user now reports that “Follow-up call” implies previous conversation even when the badge correctly says No conversation logged / one logged call. Branch `fix/call-conversation-labels`, worktree `/workspace/salesos-call-labels`. See [conversation history](CONVERSATION_HISTORY.md). Rename generic pending call displays using saved outcomes for the actual contact: First call attempt; Retry call — not yet spoken; Continue conversation only for recorded conversations. Keep unknown attribution, colleagues, explicit promised callbacks, requested-callback retries and specific buyer objectives distinct. Show status across task lists and pipeline stages without inferring engagement from stage/readiness. Preserve every stored title, ID, date, activity and execution rule; no core engine, schema, live workspace write or bulk task rename is required.
+
+Run install/build/all 33 suites and targeted/full isolated Auth/Postgres browser and final-head CI. Verify prior short-screen/dock safeguards, generic legacy retries, true prior conversation followed by No Answer, first attempt, colleague/unknown attribution, explicit promises, all seven stages and unchanged state from display/navigation/copy. Retain previous immutable deployment/recoverable Git bundle and existing private recovery copies; no fresh full production export is required. Release automatically under standing authorisation after checks, verifying matching merge tree, project/team/READY/canonical served frontend. Live production account sign-in remains the user's separate check.
+
+---
+
 # Current update — 30 November 2026: commercial filter correction
 
 PR #44 is released at `e90205f762b86736ee6094edb4ac73d1f7f3474b`, READY `dpl_CXgaRRUsY6KksbPJJWxfUN4WVMEp`; canonical alias and served history-display assets verified. Build, all 33 suites and complete local/GitHub fictional browser checks passed. No production workspace writes or migration occurred.

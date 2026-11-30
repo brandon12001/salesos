@@ -1,4 +1,4 @@
-import type {Activity,Lead,State} from '../types';
+import type {Activity,Lead,State,Task} from '../types';
 
 export type CallContext={id:string;at:string;time:number;contactId:string|null;outcome:string;notes:string;followUpNotes:string;legacy:boolean};
 type Bucket={calls:number;lastCall?:CallContext;conversation?:CallContext;brief?:CallContext;other?:CallContext};
@@ -49,4 +49,17 @@ export function conversationView(index:ConversationIndex,l:Lead,contactId?:strin
  else if(b.other)summary={kind:'other_person',label:'Gatekeeper / other person reached',at:b.other.at,detail:'No conversation logged with this contact',title:`${person}: ${b.other.outcome}. This does not confirm a conversation with the named contact.`};
  else summary={kind:'none',label:'No conversation logged',at:'',detail:b.calls?`${b.calls} logged call${b.calls===1?'':'s'}`:'No logged calls',title:`No conversation with ${person} is recorded in SalesOS. Calls outside this history may not be represented.`};
  return {summary,lastCall:b.lastCall||h.company.lastCall,lastConversation:spoken||company,companyScope:!!contactId&&!b.lastCall&&!!h.company.lastCall};
+}
+
+// Display existing generic call tasks from recorded outcomes, not sequence stage.
+// Preserve stored titles/history, custom buyer objectives, repairs and promises.
+const genericCalls=new Set(['promised follow-up','first discovery call','follow-up call','second call - try a different time','final call in this sequence','retry contact - vary call time','try a different calling time','call the finance decision-maker']);
+export function callTaskTitle(task:Task,view:ConversationView|undefined,preferred=task.title):string{
+ if(task.status!=='pending'||!['call','callback'].includes(task.type)||!view)return preferred;
+ const key=preferred.split(/\s+·\s+/)[0].trim().toLowerCase().replace(/[—–]/g,'-');
+ if(!genericCalls.has(key))return preferred;
+ if(task.isCommitment||task.type==='callback')return 'Promised callback';
+ if(view.summary.kind==='spoken')return 'Continue conversation';
+ if(view.summary.kind==='unattributed')return 'Call — previous contact unclear';
+ return view.lastCall&&!view.companyScope?'Retry call — not yet spoken':'First call attempt';
 }

@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import type {Lead,State} from '../types';
+import type {Lead,State,Task} from '../types';
 import type {Commercial,FeedbackReason,Recommendation} from '../lib/intelligence/types';
 import {FEEDBACK_REASONS} from '../lib/intelligence/types';
 import {commercialFor,intelligenceData,momentumFor} from '../lib/intelligence/evidence';
@@ -9,22 +9,22 @@ import {planSession} from '../lib/intelligence/session';
 import {Field} from './Dialogs';
 import {Badge,Icon} from './UI';
 
-export function RecommendationDetails({recommendation:r,alternatives,onSelect,onFeedback,onEvidence}:{recommendation:Recommendation;alternatives:Recommendation[];onSelect:(r:Recommendation)=>void;onFeedback:(r:Recommendation,reason:FeedbackReason)=>boolean;onEvidence:()=>void}){
+export function RecommendationDetails({recommendation:r,alternatives,onSelect,onFeedback,onEvidence,taskLabel}:{taskLabel:(task:Task)=>string;recommendation:Recommendation;alternatives:Recommendation[];onSelect:(r:Recommendation)=>void;onFeedback:(r:Recommendation,reason:FeedbackReason)=>boolean;onEvidence:()=>void}){
  const [reason,setReason]=useState<FeedbackReason>('Insufficient information');
  return <details className="intelligence-details"><summary>Why this action? · {r.protected?'Protected commitment':`Action priority ${r.priority}/100`} · {r.momentum.state}</summary>
   <p>{r.momentum.reasons.join(' ')}</p><div className="context-grid"><div><span className="micro-label">WHAT WE KNOW</span><ul>{r.known.length?r.known.map((x,i)=><li key={i}>{x}</li>):<li>No confirmed commercial evidence recorded.</li>}</ul><span className="micro-label">STILL TO ESTABLISH</span><ul>{r.missing.map(x=><li key={x}>{x}</li>)}</ul></div><div><span className="micro-label">SCORING COMPONENTS</span><p>Urgency {r.components.urgency} · Progression impact {r.components.impact} · Evidence {r.components.confidence} · Efficiency {r.components.efficiency}</p><p className="hint">Design scores, not conversion probabilities. Opportunity Score: {r.opportunityScore===null?'unknown':`${r.opportunityScore}/100`}. Estimated effort: {r.effortMinutes} min.</p><button className="btn secondary small" onClick={onEvidence}>Record commercial evidence</button></div></div>
-  <h3>Other eligible actions</h3>{alternatives.length?<div className="stack">{alternatives.slice(0,3).map(a=><div className="list-row" key={a.id}><span>{a.company} · {a.task.title} · {a.priority}/100<br/><small>{a.reasons[0]}</small></span><button className="btn secondary small" disabled={r.protected} onClick={()=>onSelect(a)}>Choose alternative</button></div>)}</div>:<p className="hint">No additional eligible actions right now.</p>}
+  <h3>Other eligible actions</h3>{alternatives.length?<div className="stack">{alternatives.slice(0,3).map(a=><div className="list-row" key={a.id}><span>{a.company} · {taskLabel(a.task)} · {a.priority}/100<br/><small>{a.reasons[0]}</small></span><button className="btn secondary small" disabled={r.protected} onClick={()=>onSelect(a)}>Choose alternative</button></div>)}</div>:<p className="hint">No additional eligible actions right now.</p>}
   {r.protected?<p className="hint">An agreed action stays first. Use Skip / Snooze to explicitly reschedule it.</p>:<div className="intelligence-feedback"><label>Why is this unsuitable?<select aria-label="Why is this unsuitable?" value={reason} onChange={e=>setReason(e.target.value as FeedbackReason)}>{FEEDBACK_REASONS.map(x=><option key={x}>{x}</option>)}</select></label><button className="btn quiet small" onClick={()=>onFeedback(r,reason)}>Defer recommendation</button><small>This pauses this recommendation for {['Wrong person','Irrelevant action'].includes(reason)?'seven days':'24 hours'}. It does not log outreach or change prospect status.</small></div>}
  </details>;
 }
 
-export function PowerHour({state,now,onStart,onEnd}:{state:State;now:Date;onStart:(duration:30|45|60)=>void;onEnd:()=>void}){
+export function PowerHour({state,now,onStart,onEnd,taskLabel}:{taskLabel:(task:Task)=>string;state:State;now:Date;onStart:(duration:30|45|60)=>void;onEnd:()=>void}){
  const [duration,setDuration]=useState<30|45|60>(60),session=state.intelligence?.session;
  const endsAt=session?new Date(session.endsAt):new Date(+now+duration*60000);
  const plan=useMemo(()=>planSession(state,now,endsAt),[state,now,endsAt.getTime()]);
  return <details className="power-hour"><summary>Intelligent Power Hour{session?` · ${plan.remainingMinutes} min remaining`:''}</summary><div className="button-row"><label>Available time<select aria-label="Power Hour duration" value={session?.duration||duration} disabled={!!session} onChange={e=>setDuration(Number(e.target.value) as 30|45|60)}>{[30,45,60].map(n=><option key={n} value={n}>{n} minutes</option>)}</select></label>{session?<button className="btn secondary small" onClick={onEnd}>End session</button>:<button className="btn primary small" onClick={()=>onStart(duration)}>Start suggested session</button>}</div>
   <p className="hint">Estimates adapt to elapsed time and recorded outcomes. They do not change logged dial or KPI minutes. Agreed commitments reserve time; no calendar availability is assumed.</p>
-  <ol>{plan.actions.map(a=><li key={a.recommendation.id}>{a.recommendation.company} · {a.recommendation.task.title} · {a.recommendation.effortMinutes} min{a.recommendation.protected?' · agreed commitment':''}</li>)}</ol>
+  <ol>{plan.actions.map(a=><li key={a.recommendation.id}>{a.recommendation.company} · {taskLabel(a.recommendation.task)} · {a.recommendation.effortMinutes} min{a.recommendation.protected?' · agreed commitment':''}</li>)}</ol>
   {plan.warnings.map(x=><p className="hint" key={x}>{x}</p>)}{plan.unusedMinutes>0&&<small>{plan.unusedMinutes} minutes unallocated, including any protected waiting time.</small>}
  </details>;
 }
