@@ -1,3 +1,11 @@
+# Current update — 30 November 2026: conflict recovery browser quota
+
+PR #40 is released through `f9870f8cf48a33fc7cb877cac7c04a306d1031ab`, production READY `dpl_EYBXkBzwd2EhfRavyZpjfk3gdeQg`. The authorised task-only append advanced workspace 426 → 427, adding 81 calls to 19 existing due calls: 100 distinct callable numbers at 09:00. All 663 original tasks, 477 companies, 1,266 activities, other payload fields and research budget were preserved; automatic reserve replenishment stayed off and planner replay added zero tasks. Both final-head CI runs, build, 31 suites and full fictional browser suite passed.
+
+The user then reported the conflict gate's `.recovery` localStorage write exceeding quota. Production SELECT confirms revision 427 and intact counts. Work is isolated on `fix/recovery-storage-quota`; see [cloud recovery](CLOUD_AUTOSAVE.md). Fix the extra snapshot's quota requirement with awaited IndexedDB fallback, keeping original outboxes, downloads, cloud CAS and replacement protections intact. Do not overwrite/reconcile production from a server copy: the unsynced browser document is available only to the user and must first be downloaded. No migration, provider calls or production fixture writes. Run install/build/all suites and isolated browser, back up current production before standing-authorised release, then verify canonical deployment and SELECT-only preservation. Live browser recovery and any reconciliation of genuine unsynced activity remain user checks.
+
+---
+
 # Current update — 30 November 2026: daily call supply from existing work
 
 PR #37 is released at `d777edfae1edbd0c7dc5638e19578b3f15dc71dc`, READY `dpl_F1nKacmQ3QF9TgLR49h7iSxr7kBf`. The user starts calling at 09:00 and wants 100 actual dials. SELECT-only analysis of cloud revision 425 found 20 calls due at 09:00, one callback at 11:29, six callable reserve entries and 155 active prospects waiting on email work. The user authorised supplemental call tasks from existing queues when short. Work is isolated on `fix/active-call-supply` in `/workspace/salesos-call-supply`; see [rules](ACTIVE_CALL_SUPPLY.md).

@@ -1,5 +1,13 @@
 # SalesOS cloud autosave
 
+## Recovery quota fix — 30 November 2026
+
+The conflict backup previously required a second full snapshot in localStorage. A large account could therefore keep its original outbox but fail to load the cloud winner with a raw quota error. Recovery now tries the existing account-scoped localStorage key, then uses an account-scoped IndexedDB record in `salesos-recovery-v1` / `workspaces` when that write fails. The controller awaits transaction completion before fetching/adopting cloud data; a stopped controller ignores the completion. Both-store failure preserves the original outbox and cloud record, leaves the conflict visible and gives a useful recovery error. The download remains an independent JSON copy. Guest migration uses the same awaited recovery path.
+
+No storage entries are removed, no cloud writes are introduced, and the revision checks and opt-out/promised-commitment replacement guards remain. The normal local outbox is still localStorage-backed and still blocks actions that cannot be durably cached. This fix does not automatically merge unsynced local activity into a newer cloud version: retain the downloaded JSON for any necessary reconciliation.
+
+Regression coverage includes actual Chromium localStorage exhaustion with committed IndexedDB recovery/readback, simultaneous failure of both stores with downloadable unchanged local data, cloud winner preservation, asynchronous ordering/failure and controller disposal. Tests use disposable fictional accounts only.
+
 ## Rollout status — 17 November 2026
 
 **Latest verification:** the user created a fictional prospect through the signed-in live app; an account-scoped database read confirmed the record and its task at 15:25:47 UTC (revision 2). The first approved ten-contact batch subsequently committed at revision 3: five active, five reserve and five pending tasks; the fictional test is excluded from outreach. This verifies cloud writes and readback, not authenticated browser reload, second-device or offline/conflict UI recovery. See [current handoff](CODEX_STATUS_2026-11-17.md). Older rollout descriptions below are historical where they conflict with this update.

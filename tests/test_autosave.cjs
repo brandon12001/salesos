@@ -67,6 +67,24 @@ function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve
  right.stop();const reopened=engine(shared,rightStore);await reopened.start();assert.equal(reopened.getSnapshot().status,'conflict');assert.equal(reopened.getSnapshot().document.meta.test,'right');
  await reopened.useCloudVersion();assert.equal(reopened.getSnapshot().document.meta.test,'left');
  assert.equal(JSON.parse(rightStore.getItem(accountKey('account-a')+'.recovery')).document.meta.test,'right');
+ // Async recovery must commit before loading/replacing anything, and failures fail closed.
+ const recoveryServer=server(),recoveryStorage=memory(),recoveryGate=deferred();
+ const durableStore=workspaceStore(recoveryStorage,'account-a');let recoveredDocument;
+ durableStore.recover=async document=>{recoveredDocument=clone(document);await recoveryGate.promise};
+ const recovering=new Autosave({userId:'account-a',empty:core.newState(),guest:null,remote:recoveryServer,store:durableStore,validate:x=>x,delay:60000});all.push(recovering);
+ await recovering.start();edit(recovering,'local recovery must survive');
+ const writer=engine(recoveryServer);await writer.start();edit(writer,'cloud winner');await writer.flush();await recovering.flush();
+ const loadsBefore=recoveryServer.loads,localBefore=recovering.getSnapshot().document;
+ const recoveryPending=recovering.useCloudVersion();await Promise.resolve();
+ assert.equal(recoveryServer.loads,loadsBefore);assert.equal(recovering.getSnapshot().document,localBefore);
+ recoveryGate.resolve();await recoveryPending;assert.deepEqual(recoveredDocument,localBefore);assert.equal(recovering.getSnapshot().document.meta.test,'cloud winner');
+ edit(recovering,'second local edit');edit(writer,'second cloud edit');await writer.flush();await recovering.flush();
+ const intactCache=recoveryStorage.getItem(accountKey('account-a')),intactCloud=recoveryServer.get();
+ durableStore.recover=async()=>{throw Error('recovery unavailable')};await recovering.useCloudVersion();
+ assert.equal(recovering.getSnapshot().status,'conflict');assert.equal(recoveryStorage.getItem(accountKey('account-a')),intactCache);assert.deepEqual(recoveryServer.get(),intactCloud);
+ const stopRecovery=deferred();durableStore.recover=()=>stopRecovery.promise;
+ const stoppedRecovery=recovering.useCloudVersion();recovering.stop();stopRecovery.resolve();await stoppedRecovery;
+ assert.equal(recoveryStorage.getItem(accountKey('account-a')),intactCache);
  // Clean clients pull new remote data, while a local edit during a refresh is kept.
  const fresh=engine(shared);await fresh.start();edit(left,'external update');await left.flush();await fresh.reconcile();assert.equal(fresh.getSnapshot().document.meta.test,'external update');
  const loadGate=deferred(),load=shared.load;shared.load=()=>loadGate.promise;
@@ -76,7 +94,7 @@ function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve
  const guest=core.newState();const prospect=core.createLead(guest,{company:'FICTIONAL Migration',contact:'Test CFO',mobile:'07700900111'});prospect.nurtureUntil='2030-01-01';guest.suppression.push({scope:'company',company:'fictional suppressed'});
  const migrationServer=server(null),migrationStore=memory(),migration=engine(migrationServer,migrationStore,'account-a',guest);
  await migration.start();assert.equal(migration.getSnapshot().status,'migration');assert.equal(migrationServer.writes,0);
- migration.importBrowserRecords(true);await migration.flush();assert.deepEqual(migrationServer.get().document,clone(guest));assert.equal(migration.getSnapshot().document.leads[0].nurtureUntil,'2030-01-01');
+ await migration.importBrowserRecords(true);await migration.flush();assert.deepEqual(migrationServer.get().document,clone(guest));assert.equal(migration.getSnapshot().document.leads[0].nurtureUntil,'2030-01-01');
  assert.equal(JSON.parse(migrationStore.getItem(accountKey('account-a')+'.recovery')).document.leads.length,1);
  const existing=engine(shared,memory(),'account-a',guest);await existing.start();assert.equal(existing.getSnapshot().document.meta.test,'another external');assert.equal(existing.guest.leads.length,1);
  // Conflict recovery is conservative about local opt-outs and missing promises.

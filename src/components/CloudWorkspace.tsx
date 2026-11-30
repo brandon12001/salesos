@@ -41,8 +41,13 @@ function exportDocument(snapshot:SyncSnapshot){download('SalesOS_local_recovery_
 export function CloudGate({engine,snapshot}:{engine:Autosave;snapshot:SyncSnapshot}){
  const [busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
  const migration=snapshot.status==='migration',conflict=snapshot.status==='conflict',locked=snapshot.status==='locked';
+ async function migrate(useGuest:boolean){
+  setBusy(true);setLocalError('');
+  try{if(useGuest)exportDocument(snapshot);await engine.importBrowserRecords(useGuest)}
+  catch(e){setLocalError((e as Error).message)}finally{setBusy(false)}
+ }
  return <main className="cloud-gate"><section className="panel stack"><span className="eyebrow">YOUR PRIVATE WORKSPACE</span><h1>{migration?'Keep your existing records':conflict?'Newer cloud changes found':locked?'Workspace open in another tab':'Opening SalesOS'}</h1>
- {migration?<><p>These browser records have not been uploaded. Back them up and choose how to start your account.</p><button className="btn primary" onClick={()=>{try{exportDocument(snapshot);engine.importBrowserRecords(true)}catch(e){setLocalError((e as Error).message)}}}>Back up and use these records</button><button className="btn secondary" onClick={()=>{try{engine.importBrowserRecords(false)}catch(e){setLocalError((e as Error).message)}}}>Start empty · keep browser records here</button></>:
+ {migration?<><p>These browser records have not been uploaded. Back them up and choose how to start your account.</p><button className="btn primary" disabled={busy} onClick={()=>void migrate(true)}>Back up and use these records</button><button className="btn secondary" disabled={busy} onClick={()=>void migrate(false)}>Start empty · keep browser records here</button></>:
  conflict?<><p>Your changes are safe in this browser. SalesOS paused cloud saving to avoid overwriting another session.</p><button className="btn secondary" onClick={()=>exportDocument(snapshot)}>Download my local changes</button><button className="btn primary" disabled={busy} onClick={()=>{exportDocument(snapshot);setBusy(true);void engine.useCloudVersion().finally(()=>setBusy(false))}}>Back up my changes and load cloud version</button><p className="hint">This keeps a local recovery copy and downloads a JSON backup before replacing the view. It does not overwrite the cloud version.</p></>:
  <><p>{snapshot.error||'Loading your latest records before allowing edits.'}</p>{snapshot.status!=='loading'&&<button className="btn primary" onClick={()=>locked?window.location.reload():void engine.reconcile()}>{locked?'Reload':'Retry connection'}</button>}{engine.guest&&<button className="btn secondary" onClick={()=>download('SalesOS_browser_backup.json',JSON.stringify(engine.guest,null,2))}>Back up existing browser records</button>}</>}
  {localError&&<p className="form-error" role="alert">{localError}</p>}
