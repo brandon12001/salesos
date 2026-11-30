@@ -291,7 +291,9 @@
         const retry=addTask(s,l,'call','Retry requested callback',businessAdd(today(),2),{origin:'callback_retry',contactId:c?.id||null,methodId:t.methodId||null,description:`Follow up the callback recorded for ${callback.dueAt}${callback.dueTime?' '+callback.dueTime:''}. ${callback.description||''}`.trim(),objective:'Reconnect about the previously agreed callback and confirm the next step',successCriteria:'Record the actual outcome and agree the next action if the contact is reached',dedupeKey:`retry:${l.id}:${t.id}`});
         const attempt=s.activities.slice().reverse().find(a=>a.type==='Call'&&a.taskId===t.id);if(retry&&attempt)retry.sourceActivityIds=[attempt.id];
       }else if(t.origin==='sequence')nextSequence(s,l,t);
-      else if(active(l))addTask(s,l,'call','Retry contact — vary call time',businessAdd(today(),2),{origin:'followup',contactId:c?.id||null,objective:'Establish contact',dedupeKey:`retry:${l.id}:${t.id}`});
+      // A supplemental call keeps its original routine channel as the next step;
+      // it must not start a second, unbounded call-only retry chain.
+      else if(active(l)&&!(t.dedupeKey?.startsWith('call-supply:')&&s.tasks.some(x=>x.id===t.dedupeKey.slice('call-supply:'.length)&&x.status==='pending'&&!x.isCommitment&&['email','linkedin_connect','linkedin_message'].includes(x.type)&&['sequence','followup'].includes(x.origin))))addTask(s,l,'call','Retry contact — vary call time',businessAdd(today(),2),{origin:'followup',contactId:c?.id||null,objective:'Establish contact',dedupeKey:`retry:${l.id}:${t.id}`});
     }else if(outcome==='wrong_person'||outcome==='left_company'){
       if(c){c.roleStatus=outcome==='left_company'?'left_company':'not_responsible';if(outcome==='left_company')c.active=false}
       cancelTasks(s,l,x=>supersededOutreach(s,x)&&x.contactId===c?.id,'Contact not relevant');

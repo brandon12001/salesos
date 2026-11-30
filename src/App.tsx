@@ -1,4 +1,5 @@
 import {SeniorContacts} from './components/SeniorContacts';
+import {activeCallSupplyPlan,replenishActiveCallSupply,assertSupplyCallCurrent} from './lib/activeCallSupply';
 import {applyContactResearch} from './lib/contactResearch';
 import {EmailBatch} from './components/EmailBatch';
 import {prepareEmailBatch,exportEmailBatch,confirmEmailBatch} from './lib/emailMerge';
@@ -87,6 +88,14 @@ function Workspace({user}:{user?:User}){
    const event=options.feedback?executionFeedback(before,draft,new Date()):null;
    if(engine)engine.change(draft);else persistLocal(draft);stateRef.current=draft;setState(draft);if(event)setFeedback(event);return result;
  },[engine]);
+ const [supplyDay,setSupplyDay]=useState(()=>core.today());
+ useEffect(()=>{const timer=setInterval(()=>setSupplyDay(core.today()),60000);return()=>clearInterval(timer)},[]);
+ useEffect(()=>{
+  if(engine&&(!workspace?.snapshot.ready||syncStatus!=='saved'))return;
+  const current=engine?engine.getSnapshot().document:stateRef.current;
+  const plan=activeCallSupplyPlan(current,new Date());if(!plan.add.length&&!plan.stale.length)return;
+  try{commit(s=>replenishActiveCallSupply(s,new Date()),{replenish:false})}catch(error){message((error as Error).message)}
+ },[state,engine,syncStatus,supplyDay,commit,message]);
  const onSaveDescription=(id:string,value:string,expected:string):string|void=>{try{commit(s=>saveManualBusinessDescription(s,id,value,expected),{replenish:false});message('Business description saved. Check cloud sync before closing the browser.')}catch(e){return (e as Error).message}};
  const onSaveWebsite:SaveWebsite=(id,value,expected)=>{try{commit(s=>saveWebsite(s,id,value,expected),{replenish:false});message('Verified website saved on this device; cloud status is shown above.')}catch(e){return (e as Error).message}};
  const setSFStatus:SetContactStatus=(ref,status,note,expected)=>{try{const [contact]=commit(s=>setSalesforceStatuses(s,[ref],status,note,{[ref.leadId+':'+ref.contactId]:expected},new Date()),{replenish:false});return {contact}}catch(e){return {error:(e as Error).message}}};
@@ -102,17 +111,17 @@ function Workspace({user}:{user?:User}){
     snoozeRecommendation.current=recommendation;setSnooze(t);return;
    }
    if(preset==='no_answer'||preset==='bad_number'){
-     try{const saved=commit(s=>{const before=structuredClone(s),task=recommendation?prepareAction(s,recommendation,new Date()):core.getTask(s,t.id);assertPendingAction(s,task,new Date());const r=core.logCall(s,task,{outcome:preset});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());if(!r.error)replenishCallSupply(s,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,false);message('');}catch(err){message((err as Error).message)}return;
+     try{const saved=commit(s=>{const before=structuredClone(s),task=recommendation?prepareAction(s,recommendation,new Date()):core.getTask(s,t.id);if(task)assertSupplyCallCurrent(s,task,new Date());assertPendingAction(s,task,new Date());const r=core.logCall(s,task,{outcome:preset});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());if(!r.error)replenishCallSupply(s,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,false);message('');}catch(err){message((err as Error).message)}return;
    }
    if(preset==='complete'&&!['call','callback','deal','meeting','research'].includes(t.type)){
-     try{const saved=commit(s=>{const before=structuredClone(s),task=recommendation?prepareAction(s,recommendation,new Date()):core.getTask(s,t.id);assertPendingAction(s,task,new Date());const r=core.completeTask(s,task,{outcome:t.type==='email'?'Email sent (manually confirmed)':'Completed (manually confirmed)'});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,t.origin==='post_call');message('');}catch(err){message((err as Error).message)}return;
+     try{const saved=commit(s=>{const before=structuredClone(s),task=recommendation?prepareAction(s,recommendation,new Date()):core.getTask(s,t.id);if(task)assertSupplyCallCurrent(s,task,new Date());assertPendingAction(s,task,new Date());const r=core.completeTask(s,task,{outcome:t.type==='email'?'Email sent (manually confirmed)':'Completed (manually confirmed)'});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,t.origin==='post_call');message('');}catch(err){message((err as Error).message)}return;
    }
    setModal({task:t,preset:preset==='complete'&&['call','callback'].includes(t.type)?'connected':preset,recommendation});
  },[commit,message,completeView]);
  const submitTask=(f:TaskForm,disposition:'stay'|'next'):string|void=>{
   if(!modal)return 'Task missing.';let response:any;
   try{response=commit(s=>{
-    const before=structuredClone(s),t=modal.recommendation?prepareAction(s,modal.recommendation,new Date()):core.getTask(s,modal.task.id);if(!t)return {error:'Task was already completed.'};if(restrictedRoutineEmail(s,t,new Date()))return {error:'Reach 100 KPI minutes before sending routine emails.'};assertPendingAction(s,t,new Date());
+    const before=structuredClone(s),t=modal.recommendation?prepareAction(s,modal.recommendation,new Date()):core.getTask(s,modal.task.id);if(!t)return {error:'Task was already completed.'};if(restrictedRoutineEmail(s,t,new Date()))return {error:'Reach 100 KPI minutes before sending routine emails.'};assertSupplyCallCurrent(s,t,new Date());assertPendingAction(s,t,new Date());
     let result;
     if(['call','callback'].includes(t.type))result=core.logCall(s,t,{outcome:f.outcome==='positive_response'?'connected':f.outcome,notes:f.notes,reason:f.reason,readiness:f.readiness?Number(f.readiness):undefined,evidence:f.evidence||undefined,barrier:f.barrier,nextMilestone:f.nextMilestone,decisionMakerConfirmed:f.decisionMaker,callbackDate:f.date,callbackTime:f.time,referredName:f.referral,optoutScope:f.scope,minutes:f.minutes});
     else if(t.type==='research')result=core.resolveContact(s,t,{mode:f.repairMode,contactId:t.contactId,kind:'mobile',value:f.repairPhone,name:f.repairName,title:f.repairTitle,email:f.repairEmail,nextDate:f.date,notes:f.notes});

@@ -60,6 +60,10 @@ The user has explicitly chosen to score prospects in ChatGPT and upload an enric
 
 ## Product management rule
 
+### Approved active call supply — 30 November 2026
+
+The user explicitly authorised: "get call tasks from those queues when short on prospects". Cold Call Mode may now prepare bounded supplemental calls from suitable due routine outreach on existing active prospects, including safe cloud adoption/reload and saved actions. This supersedes prior no-generation-on-screen-visit notes for this specific active-call preparation only. It does not authorise reserve activation, changed clearance, fabricated outreach or altered promises. Preserve the pending source email/LinkedIn work, same-contact cadence, history and dial accounting. See [active call supply](docs/ACTIVE_CALL_SUPPLY.md). Unknown turnover remains acceptable for prospecting; £3m–£30m is a preference and FX authority is a discovery-call question, not a prerequisite to call.
+
 Do NOT implement many new features at once. First: verified build and correct current workflows; second: trustworthy cloud storage/migration when authorised; third: tighten any missing requirements from the spec. Preserve minimal/no-admin No Answer path; show detailed FX discovery only when a decision-maker engages. Functionality must remain usable across an entire calling day.
 
 ## Approved strict Lusha API sourcing — 27 November 2026
