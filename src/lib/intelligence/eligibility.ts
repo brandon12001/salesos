@@ -36,7 +36,7 @@ export function leadRestriction(s:State,l:Lead,now:Date,task?:Task){
  if(l.crmClearance!=='cleared'||age===null||age<0||age>30)return 'Record a verified Salesforce clearance from the last 30 days before using Intelligence.';
  return '';
 }
-export function taskRestriction(s:State,t:Task,now:Date,includeFuture=false,respectWorkingHours=true){
+export function taskRestriction(s:State,t:Task,now:Date,includeFuture=false,respectWorkingHours=true,ignoreCommercial=false){
  if(t.status!=='pending')return 'Task is no longer pending.';
  if(!includeFuture&&!isDue(t,now))return 'The action is scheduled for later.';
  if(!t.leadId)return '';
@@ -47,6 +47,7 @@ export function taskRestriction(s:State,t:Task,now:Date,includeFuture=false,resp
  }
  if(!protectedTask(t)&&t.type==='call'&&(t.origin==='callback_retry'||t.dedupeKey?.startsWith('retry:')||t.sourceActivityIds?.length)&&core.callbackSource(s,t)&&s.tasks.some(x=>x.leadId===l.id&&x.id!==t.id&&x.status==='pending'&&protectedTask(x)))return 'A recorded promise already defines the next contact; the suggested callback retry waits.';
  const outreach=['call','callback','email','linkedin_connect','linkedin_message'].includes(t.type);
+ if(outreach&&!ignoreCommercial){const commercial=core.commercialProspectingReason(s,l,t);if(commercial)return commercial;}
  if(outreach&&!channel(s,l,t.type,t.contactId,t.methodId))return 'The required contact channel is unavailable or invalid.';
  const timing=intelligenceData(s).timing[l.id];
  if(outreach&&timing&&(timing.notBefore&&localDate(now)<timing.notBefore||timing.notAfter&&localDate(now)>timing.notAfter))return 'Outside the explicitly recorded contact date constraints.';

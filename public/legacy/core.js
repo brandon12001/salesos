@@ -400,6 +400,44 @@
     for(let l of s.leads){if(l.status!=='Active'||l.stage==='First Trade'||l.leadPool==='reserve')continue;let p=potentialForLead(l,s.settings);data.discovered+=p.discovered;data.qualified+=p.qualified;data.revenue+=p.revenue;data.unconverted+=p.unconverted;data.assumedMargin+=p.assumedMargin;data.weighted+=p.revenue*(STAGE_PROB[l.stage]||0);data.byStage[l.stage]=(data.byStage[l.stage]||0)+p.revenue;data.rows.push({...p,id:l.id,company:l.company,stage:l.stage,readiness:l.readiness,probability:STAGE_PROB[l.stage]||0})}
     data.rows.sort((a,b)=>b.revenue-a.revenue);return data;
   }
+  // Commercial suitability is an independent, opt-in cold-prospecting gate.
+  // It never changes eligibility/status, cancels tasks or establishes FX volume.
+  function commercialAssessment(s,l){return s.meta?.commercialSuitability?.version===1?s.meta.commercialSuitability.records?.[l.id]||{}:{}}
+  const commercialEngagementCache=new WeakMap();
+  function commercialEngaged(s,l){
+    const a=s.activities,tail=a[a.length-1],stamp=a.length+':'+(tail?.id||'')+':'+(tail?.at||'');
+    let cached=commercialEngagementCache.get(a);
+    if(!cached||cached.stamp!==stamp){cached={stamp,ids:new Set(a.filter(x=>x.type==='Call'&&['Meaningful conversation','Callback requested','Meeting booked'].includes(x.outcome)).map(x=>x.leadId))};commercialEngagementCache.set(a,cached)}
+    return cached.ids.has(l.id);
+  }
+  function commercialProtectedLead(s,l){
+    const q=s.meta?.workQueues?.version===1?s.meta.workQueues.records?.[l.id]:null;
+    const facts=s.intelligence?.commercial?.[l.id],confirmedDiscussion=facts&&['problem','impact','timing','barrier'].some(k=>facts[k]?.status==='confirmed'&&String(facts[k].value||'').trim());
+    return l.stage!=='Prospecting'||!!l.lastMeaningfulAt||commercialEngaged(s,l)||confirmedDiscussion||l.fx.flows.some(f=>f.confidence==='confirmed'&&num(f.amount)>0)||!!(q&&['opportunity','qualified'].includes(q.category)&&q.attested&&String(q.evidence||'').trim());
+  }
+  function commercialApproved(r){
+    if(!r.attested||!String(r.evidence||'').trim()||!String(r.source||'').trim()||!String(r.reason||'').trim()||!validPastDate(r.sourceDate))return false;
+    return r.classification==='confirmed'&&r.basis==='actual_fx'&&num(r.annualFxGBP)>=1000000||r.classification==='likely'&&r.basis==='cross_border_operations';
+  }
+  function smallBusiness(s,l){return s.meta?.workQueues?.version===1&&s.meta.workQueues.records?.[l.id]?.category==='small_business'}
+  function commercialAutoEligible(s,l){
+    const r=commercialAssessment(s,l);if(smallBusiness(s,l))return false;
+    if(s.settings.commercialSuitabilityGate!==1&&!r.researchHold&&r.override!=='exclude')return true;
+    if(commercialProtectedLead(s,l))return true;
+    if(r.override==='exclude'||r.researchHold&&!(r.override==='allow'&&String(r.overrideReason||'').trim()))return false;
+    return s.settings.commercialSuitabilityGate!==1||commercialApproved(r)||r.override==='allow'&&!!String(r.overrideReason||'').trim();
+  }
+  function commercialProspectingReason(s,l,t){
+    const r=commercialAssessment(s,l),isSmall=smallBusiness(s,l);
+    if(!isSmall&&!r.researchHold&&r.override!=='exclude'&&!(s.settings.commercialSuitabilityGate===1&&t.type==='call'))return '';
+    if(t.isCommitment||['callback','meeting'].includes(t.type)||commercialProtectedLead(s,l)||callbackSource(s,t))return '';
+    const allow=r.override==='allow'&&String(r.overrideReason||'').trim();
+    if(r.override==='exclude')return 'Manually excluded from cold prospecting: '+(r.overrideReason||'review commercial suitability.');
+    if(r.researchHold&&!allow)return 'Commercial research hold: '+(r.reason||'establish commercial suitability before prospecting.');
+    if(smallBusiness(s,l))return s.meta.workQueues.selected==='small_business'?'':'Small Business is outside normal Focus. Select its queue explicitly.';
+    if(s.settings.commercialSuitabilityGate===1&&t.type==='call'&&!allow&&!commercialApproved(r))return 'Commercial suitability: establish Confirmed or Likely £1m+ annual FX, or record a manual override.';
+    return '';
+  }
   function isEligibleTask(s,t){if(t.status!=='pending')return false;if(!t.leadId)return true;
     const l=getLead(s,t.leadId);if(!l||l.leadPool==='reserve'||isSuppressed(s,l))return false;
     if(l.status==='Negative Nurture'){if(t.type!=='review'&&!t.isCommitment)return false}
@@ -574,7 +612,7 @@
     const result={activated:0,skipped:0,names:[]};
     for(const id of ids){
       const l=getLead(s,id);
-      if(reserveEligibility(s,l,num(options.minScore,0))){result.skipped++;continue}
+      if(reserveEligibility(s,l,num(options.minScore,0))||options.automatic&&!commercialAutoEligible(s,l)){result.skipped++;continue}
       l.leadPool='active';l.activatedAt=new Date().toISOString();
       startSequence(s,l);log(s,l,'Reserve','Activated from researched reserve',l.researchRationale||'',0);
       result.activated++;result.names.push(l.company);
@@ -586,14 +624,14 @@
     if(s.settings.reserveIntelligentRefill)return intelligentReplenishReserve(s);
     const floor=clamp(s.settings.reserveSupplyFloor,1,200);
     const horizon=businessAdd(today(),clamp(s.settings.supplyDays,2,20)-1);
-    const supplied=pending(s).filter(t=>t.dueAt<=horizon).length;
+    const supplied=pending(s).filter(t=>t.dueAt<=horizon&&(!t.leadId||commercialAutoEligible(s,getLead(s,t.leadId)))).length;
     const cap=clamp(s.settings.reserveActiveCap,1,2000);
     const activeCount=s.leads.filter(l=>l.leadPool!=='reserve'&&l.status==='Active'&&l.stage!=='First Trade').length;
     const slots=Math.min(clamp(s.settings.reserveActivationBatch,1,25),floor-supplied,cap-activeCount);
     if(slots<=0)return {activated:0,skipped:0,names:[]};
     const minimum=clamp(s.settings.reserveMinScore,0,100);
-    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)).slice(0,slots).map(l=>l.id);
-    return activateReserve(s,ids,{minScore:minimum});
+    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)&&commercialAutoEligible(s,l)).slice(0,slots).map(l=>l.id);
+    return activateReserve(s,ids,{minScore:minimum,automatic:true});
   }
   // Opt-in refinement of the existing replenisher, not a parallel intake queue.
   // Only currently available safe work counts; future cadence cannot hide a shortage.
@@ -603,7 +641,7 @@
     const valid=m=>usable(m)&&['valid','unverified'].includes(m.status)&&(['mobile','phone'].includes(m.kind)?/^\+?[1-9]\d{7,14}$/.test(phoneDial(m.value)):m.kind==='email'?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.value):false);
     const contactable=l=>l.contacts.some(c=>canContact(c)&&!isSuppressed(s,l,c)&&c.methods.some(valid));
     const available=pending(s).filter(t=>{
-      if(!isDue(t))return false;const l=getLead(s,t.leadId);if(!l)return true;if(!clearance(l))return false;
+      if(!isDue(t))return false;const l=getLead(s,t.leadId);if(!l)return true;if(!clearance(l)||!commercialAutoEligible(s,l))return false;
       if(['call','callback','email'].includes(t.type)){
         const cs=l.contacts.filter(c=>canContact(c)&&!isSuppressed(s,l,c)&&(!t.contactId||c.id===t.contactId));
         return cs.some(c=>c.methods.some(m=>valid(m)&&(!t.methodId||m.id===t.methodId)&&(t.type==='email'?m.kind==='email':['mobile','phone'].includes(m.kind))));
@@ -619,8 +657,8 @@
     const prior=s.meta.intelligentRefill;
     if(prior&&prior.day===today()&&prior.completed===completed)return empty;
     const minimum=clamp(s.settings.reserveMinScore??65,0,100);
-    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)&&contactable(l)).slice(0,slots).map(l=>l.id);
-    const result=activateReserve(s,ids,{minScore:minimum});
+    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)&&commercialAutoEligible(s,l)&&contactable(l)).slice(0,slots).map(l=>l.id);
+    const result=activateReserve(s,ids,{minScore:minimum,automatic:true});
     s.meta.intelligentRefill={day:today(),completed};
     if(result.activated){
       const why=`Available safe tasks ${available} below floor ${floor}; score ≥ ${minimum}; recent manual CRM clearance; valid contact; batch ${slots}; active cap ${cap}.`;
@@ -643,5 +681,5 @@
   }
   function normalize(v){if(v?.version===2)return migrateV2(v);if(!v||v.version!==3||!Array.isArray(v.leads))return null;let s=newState();s={...s,...v,version:3,settings:{...DEFAULT_SETTINGS,...v.settings},sequence:Array.isArray(v.sequence)&&v.sequence.length?v.sequence:copy(STEPS),leads:v.leads.map(buildLead),tasks:Array.isArray(v.tasks)?v.tasks:[],activities:Array.isArray(v.activities)?v.activities:[],readinessHistory:Array.isArray(v.readinessHistory)?v.readinessHistory:[],milestoneHistory:Array.isArray(v.milestoneHistory)?v.milestoneHistory:[],suppression:Array.isArray(v.suppression)?v.suppression:[]};return s}
   function checkInvariants(s){const errors=[];for(const l of s.leads){if(!STAGES.includes(l.stage))errors.push('Invalid pipeline stage');if(!STATUSES.includes(l.status))errors.push('Invalid outcome status');if(l.readiness!==null&&(!Number.isInteger(l.readiness)||l.readiness<1||l.readiness>8))errors.push('Invalid Buyer Readiness');if(l.leadPool==='reserve'&&s.tasks.some(t=>t.leadId===l.id&&t.status==='pending'))errors.push('Reserved prospect has pending sales tasks');if(l.status==='Take Me Off the List'&&pending(s).some(t=>t.leadId===l.id))errors.push('Suppressed lead has actionable tasks')}return errors}
-  return {callbackSource,KEY,OLD_KEY,STAGES,READINESS,STATUSES,STEPS,DEFAULT_SETTINGS,NEXT_MILESTONES,OBJECTIVES,STAGE_TASK,STAGE_PROB,uid,today,addDays,businessAdd,addCalendarMonths,validPastDate,daysBetween,phoneDial,companyKey,num,clamp,newState,buildLead,buildContact,method,getLead,getTask,getContact,methods,bestMethod,anyPhone,canContact,preferredContact,isSuppressed,log,reward,cancelTasks,active,addTask,addRepair,createSequenceStep,startSequence,nextSequence,stageTask,advanceStage,setReadiness,addSuppression,changeStatus,createLead,addContact,addMethod,invalidateMethod,markCompleted,scheduleCallback,logCall,completeTask,snoozeTask,skipTask,resolveContact,isDue,potentialForLead,pipelineValue,isEligibleTask,taskTier,taskScore,pending,due,nextTask,xpStats,activityToday,insights,leadSupply,reserveEligibility,reserveRank,reserveReviewDue,reclaimReviewDate,dupeQueue,dupeState,reviewReserveCRM,logReclaimRequest,recordReclaimDecision,activateReserve,autoReplenishReserve,updateFX,migrateV2,normalize,checkInvariants};
+  return {commercialAssessment,commercialProtectedLead,commercialApproved,commercialAutoEligible,commercialProspectingReason,smallBusiness,callbackSource,KEY,OLD_KEY,STAGES,READINESS,STATUSES,STEPS,DEFAULT_SETTINGS,NEXT_MILESTONES,OBJECTIVES,STAGE_TASK,STAGE_PROB,uid,today,addDays,businessAdd,addCalendarMonths,validPastDate,daysBetween,phoneDial,companyKey,num,clamp,newState,buildLead,buildContact,method,getLead,getTask,getContact,methods,bestMethod,anyPhone,canContact,preferredContact,isSuppressed,log,reward,cancelTasks,active,addTask,addRepair,createSequenceStep,startSequence,nextSequence,stageTask,advanceStage,setReadiness,addSuppression,changeStatus,createLead,addContact,addMethod,invalidateMethod,markCompleted,scheduleCallback,logCall,completeTask,snoozeTask,skipTask,resolveContact,isDue,potentialForLead,pipelineValue,isEligibleTask,taskTier,taskScore,pending,due,nextTask,xpStats,activityToday,insights,leadSupply,reserveEligibility,reserveRank,reserveReviewDue,reclaimReviewDate,dupeQueue,dupeState,reviewReserveCRM,logReclaimRequest,recordReclaimDecision,activateReserve,autoReplenishReserve,updateFX,migrateV2,normalize,checkInvariants};
 });

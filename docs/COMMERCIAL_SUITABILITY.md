@@ -1,0 +1,32 @@
+# Small Business and annual FX suitability
+
+This is manual commercial segregation, independent of the seven acquisition stages, eight Buyer Readiness levels, lifecycle status and research score. It never deletes a prospect or changes confirmed discovery.
+
+## Small Business
+
+Small Business appears beside Opportunities, Qualified, Gold and Standard. Its badge counts prospects, including reserve entries, rather than claiming every record has a callable action. Normal Recommended Focus omits discretionary Small Business outreach. Selecting Small Business explicitly exposes its permitted due work; ownership, contact routes, dates and suppression still apply. Due callbacks/meetings/commitments stay first across queues. Active commercial conversations remain available regardless of volume. Genuine opportunities, confirmed FX qualification and prospects already beyond Prospecting cannot be demoted into this queue.
+
+Use **Review queue evidence → Working category → Small Business**; placement reason is optional. Select another working category with the usual evidence/correction to move out. Queue history retains earlier decisions. A lower-scale FX assessment never automatically moves a company into Small Business. Automatic reserve replenishment and supplemental cold-call generation always exclude Small Business, even when its queue is selected. Explicit manual reserve activation remains subject to existing clearance and score checks.
+
+## Commercial suitability
+
+Expand **Review queue evidence → Commercial suitability**. Classifications are:
+
+- **Confirmed £1m+ FX:** reviewed evidence of actual annual currency exchange of at least £1m GBP, with source/date/reason and an actual-FX basis.
+- **Likely £1m+ FX:** reviewed cross-border invoicing, payroll, contractor payments or equivalent operating evidence and a reasoned £1m+ scale hypothesis. A supplied estimate must meet the threshold; it remains a hypothesis, never confirmed discovery.
+- **Below £1m FX:** reviewed evidence of actual annual FX below £1m. Missing evidence or a small employee count cannot establish this classification.
+- **Insufficient evidence:** the default, including unresearched companies. This is not Small Business or disqualification.
+
+Record evidence, a source URL/reference, source evidence date, reason and any known financial reporting date. Leave unknown reporting dates blank. Turnover, total assets, international revenue and headcount are supporting indicators, not converted into FX volume. No financial or company-name screening rule is introduced.
+
+With `settings.commercialSuitabilityGate=1`, only reviewed Confirmed/Likely cold prospects (or explicit reasoned manual overrides) enter normal cold-call Focus. Historical workspaces/backups without this setting retain their prior rules until the authorised rollout enables it. New prospects in the enabled workspace default to Insufficient evidence and need assessment or an override. The gate applies consistently to legacy, shadow and enabled Intelligence, session planning, manual action validation and automatic supply. Existing tasks remain pending, including already-prepared supplemental calls; classification alone does not cancel or rewrite them. Completed historical visits remain accessible, while a pending excluded visit cannot linger as an active Focus card.
+
+Genuine opportunities, existing confirmed FX qualification, booked meetings, promised callbacks and active commercial conversations retain their next actions regardless of volume. Opt-outs, closed statuses, ownership holds and invalid contact routes still take precedence. The manual override controls cold prospecting only; it cannot grant ownership/contact permission or fabricate a classification. Research holds and optional qualification priority are independent fields. Prospects has Small Business, Research Hold, Priority Qualification and four assessment filters; priority qualification is ordered before normal fit sorting.
+
+## Storage and verification
+
+Queue assignments use the existing `meta.workQueues` version-1 records/events with the additional `small_business` category. Assessments use optional `meta.commercialSuitability={version:1,records,events}` keyed by existing lead ID. Events retain before/after decisions without creating sales activity, XP or readiness changes. Existing account autosave, cloud revision guards and standard JSON backup/restore carry both fields across devices. No database schema change, API integration, provider quota or new dependency is needed.
+
+Production assignments must follow the user's exact existing-record matches, preserve the exception list and skip any record that has become a genuine opportunity or confirmed FX-qualified prospect. Deploy the compatible client first, obtain a current recoverable backup and make an optimistic revision/fingerprint-guarded metadata-only update. Preserve leads, contacts, research, activities, tasks, all unrelated metadata/settings and automatic replenishment preferences. Keep real company IDs/names and backups outside Git; unit and browser tests use fictional companies only.
+
+Tests cover thresholds and misuse of financial indicators; legacy compatibility; manual Small Business movement/counts; normal versus explicitly selected Focus; warm/commitment exceptions; holds and overrides; both reserve replenishment engines; unchanged existing supplemental tasks; stale assessment guards; JSON roundtrip; independent sessions/conflict recovery; and mobile form/Focus layout.

@@ -60,6 +60,10 @@ The user has explicitly chosen to score prospects in ChatGPT and upload an enric
 
 ## Product management rule
 
+### Approved manual commercial suitability — 30 November 2026
+
+The user requested a manual Small Business queue, named existing-record assignments/exceptions, seven research holds and five qualification priorities. Normal cold-call Focus now requires reviewed Confirmed/Likely £1m+ annual FX evidence or an explicit reasoned override in the enabled workspace. This supersedes older unrestricted cold-call supply for unassessed prospects; unknown turnover remains acceptable and is not FX volume. Do not infer annual FX from turnover/assets/headcount or automatically mark unknown companies small. Preserve genuine opportunities, existing confirmed FX qualification, meetings, promised callbacks, active conversations, all original tasks/history and CRM/opt-out restrictions. See [commercial suitability](docs/COMMERCIAL_SUITABILITY.md). Actual rollout assignments belong in private, revision-guarded metadata preparation, not committed production fixtures. No financial screening automation or new integration is authorised.
+
 ### Approved active call supply — 30 November 2026
 
 The user explicitly authorised: "get call tasks from those queues when short on prospects". Cold Call Mode may now prepare bounded supplemental calls from suitable due routine outreach on existing active prospects, including safe cloud adoption/reload and saved actions. This supersedes prior no-generation-on-screen-visit notes for this specific active-call preparation only. It does not authorise reserve activation, changed clearance, fabricated outreach or altered promises. Preserve the pending source email/LinkedIn work, same-contact cadence, history and dial accounting. See [active call supply](docs/ACTIVE_CALL_SUPPLY.md). Unknown turnover remains acceptable for prospecting; £3m–£30m is a preference and FX authority is a discovery-call question, not a prerequisite to call.

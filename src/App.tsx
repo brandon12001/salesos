@@ -5,6 +5,7 @@ import {EmailBatch} from './components/EmailBatch';
 import {prepareEmailBatch,exportEmailBatch,confirmEmailBatch} from './lib/emailMerge';
 import {Opportunities} from './components/Opportunities';
 import {saveOpportunity,captureCallOpportunity} from './lib/opportunities';
+import {saveCommercialSuitability} from './lib/commercialSuitability';
 import {recordQueueEvidence,setWorkQueue} from './lib/workQueues';
 import {replenishCallSupply,restrictedRoutineEmail,setColdCallMode} from './lib/kpiFirst';
 import {importPhoneLog,type PhoneCallRow,type ImportSelection} from './lib/callLogImport';
@@ -197,7 +198,7 @@ function Workspace({user}:{user?:User}){
   {modal&&<TaskDialog key={modal.task.id+'-'+modal.preset} task={modal.task} lead={modal.task.leadId?core.getLead(state,modal.task.leadId):null} preset={modal.preset} onClose={()=>setModal(null)} onSubmit={submitTask}/>}
   {snooze&&<SnoozeDialog task={snooze} onClose={()=>setSnooze(null)} onSubmit={(date,time)=>{try{commit(s=>{const before=structuredClone(s),task=core.getTask(s,snooze.id);if(date)core.snoozeTask(s,task,date,time);else core.skipTask(s,task);if(snoozeRecommendation.current)recordDecision(s,before,snoozeRecommendation.current,task,new Date())});setSnooze(null);message('Task rescheduled.')}catch(e){message((e as Error).message)}}}/>}
   {fxLead&&<FXQuickDialog draftScope={user?.id} lead={core.getLead(state,fxLead.id)||fxLead} onClose={()=>setFxLead(null)} onSave={fx=>{const saved=updateFX(fxLead,fx);if(saved)setFxLead(null);return saved}}/>}
-  {queueLead&&state.leads.some(l=>l.id===queueLead)&&<WorkQueueReview key={queueLead} state={state} lead={state.leads.find(l=>l.id===queueLead)!} onClose={()=>setQueueLead(null)} onSave={(value,expected)=>{try{commit(s=>recordQueueEvidence(s,queueLead,value,expected,new Date()),{replenish:false});setQueueLead(null);message('Queue evidence saved · readiness and schedules unchanged.')}catch(e){return (e as Error).message}}}/>}
+  {queueLead&&state.leads.some(l=>l.id===queueLead)&&<WorkQueueReview key={queueLead} state={state} lead={state.leads.find(l=>l.id===queueLead)!} onClose={()=>setQueueLead(null)} onCommercialSave={(value,expected)=>{try{commit(s=>saveCommercialSuitability(s,queueLead,value,expected,new Date()),{replenish:false});setQueueLead(null);message('Commercial suitability saved · discovery and sales history preserved.')}catch(e){return (e as Error).message}}} onSave={(value,expected)=>{try{commit(s=>recordQueueEvidence(s,queueLead,value,expected,new Date()),{replenish:false});setQueueLead(null);message('Queue evidence saved · readiness and schedules unchanged.')}catch(e){return (e as Error).message}}}/>}
   {readinessLead&&<ConfirmReadiness lead={core.getLead(state,readinessLead.id)||readinessLead} onClose={()=>setReadinessLead(null)} onSubmit={submitReadiness}/>}
   {toast&&<div className="toast" role="status">{toast.text}</div>}
  </div>;
