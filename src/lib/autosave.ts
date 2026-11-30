@@ -5,7 +5,7 @@ export type SyncStatus='loading'|'migration'|'saving'|'saved'|'offline'|'error'|
 export type SyncSnapshot={document:State;revision:number;dirty:boolean;ready:boolean;status:SyncStatus;error:string;savedAt:string};
 export type CachedWorkspace={version:1;userId:string;document:State;revision:number;dirty:boolean};
 export type RemoteWorkspace={load:()=>Promise<CloudRecord|null>;save:(document:State,revision:number)=>Promise<{revision:number;updatedAt:string}>};
-export type WorkspaceStore={read:()=>CachedWorkspace|null;write:(cache:CachedWorkspace)=>void;recover:(document:State)=>void};
+export type WorkspaceStore={read:()=>CachedWorkspace|null;write:(cache:CachedWorkspace)=>void;recover:(document:State)=>void|Promise<void>};
 export class RevisionConflict extends Error {constructor(){super('Newer changes exist in the cloud. Your local changes have been kept.')}}
 const canonical=(value:unknown)=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
 const same=(a:State,b:State)=>canonical(a)===canonical(b);
@@ -68,12 +68,17 @@ export class Autosave {
   this.publish({document:parsed,dirty:true,status:this.online?'saving':'offline',error:''});
   this.schedule();
  }
- importBrowserRecords(useGuest:boolean){
+ async importBrowserRecords(useGuest:boolean){
   if(this.value.status!=='migration')return;
-  if(this.guest)this.options.store.recover(this.guest);
+  if(this.busy||this.stopped)return;
+  this.busy=true;const epoch=this.epoch;
+  try{
+  if(this.guest)await this.options.store.recover(this.guest);
+  if(this.stopped||epoch!==this.epoch)return;
   this.adopt(useGuest&&this.guest?this.guest:this.options.empty,0,true,this.online?'saving':'offline');
   this.generation++;
   this.schedule();
+  }finally{if(epoch===this.epoch)this.busy=false}
  }
  async reconcile(){
   if(this.stopped||this.busy||this.cacheBroken||this.value.status==='migration'||this.value.status==='conflict')return;
@@ -119,7 +124,8 @@ export class Autosave {
   if(this.stopped||this.busy)return;
   this.busy=true;const epoch=this.epoch;
   try{
-   this.options.store.recover(this.value.document);
+   await this.options.store.recover(this.value.document);
+   if(this.stopped||epoch!==this.epoch)return;
    const remote=await this.options.remote.load();
    if(this.stopped||epoch!==this.epoch)return;
    if(!remote)throw new Error('No cloud record exists. Your local recovery copy is intact.');
