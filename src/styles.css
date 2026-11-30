@@ -241,3 +241,6 @@
  .lead-research-page summary{white-space:normal;overflow-wrap:anywhere}
  .senior-contacts .section-between{flex-wrap:wrap;gap:12px}
 }
+
+/* Share the existing identity row instead of adding another heading row. */
+.focus-loaded{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px}.focus-loaded .conversation-indicator{margin-top:0}.focus-loaded .conversation-indicator small{font-size:10px}
