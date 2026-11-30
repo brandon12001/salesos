@@ -113,6 +113,7 @@ async function recoveryDownload(p,button,file){const pending=p.waitForEvent('dow
  await require('./call_preparation.cjs')({a,b,other,saved,state,restore,nav,core,artifacts,recoveryDownload,signin});
  await require('./work_queues.cjs')({a,b,other,saved,state,restore,nav,core,artifacts,recoveryDownload,signin});
  await require('./commercial_suitability.cjs')({a,b,saved,state,restore,nav,core,artifacts,recoveryDownload});
+ await require('./conversation_history.cjs')({a,b,saved,state,restore,nav,core,artifacts});
  await require('./call_controls.cjs')({a,saved,state,restore,nav,core,artifacts});
  await require('./cold_call.cjs')({a,other,saved,state,restore,nav,core,artifacts});
  await require('./pre_search.cjs')({a,saved,state,restore,nav,core});
