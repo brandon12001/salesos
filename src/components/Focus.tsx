@@ -1,5 +1,5 @@
 import {emailMergePlan,collapseEmailTasks,collapseEmailRecommendations} from '../lib/emailMerge';
-import {repairCallContext} from '../lib/callTaskContext';
+import {callbackRetryContext,repairCallContext} from '../lib/callTaskContext';
 import {coldPreparation} from '../lib/callPreparation';
 import {callKpi,callableDueTasks,reserveCallCandidates,reserveActivationSlots} from '../lib/kpiFirst';
 import {minuteKpi,secondsLabel,type PhoneCallRow,type ImportSelection} from '../lib/callLogImport';
@@ -71,7 +71,7 @@ export function Focus({onWorkQueue,onQueueReview,onSaveDescription,onSaveWebsite
  const c=a?activityContact(state,a):contactFor(l,t),phone=dialFor(c,t),email=(t?.type==='email'&&t.methodId?c?.methods.find(m=>m.id===t.methodId&&m.kind==='email'&&['valid','unverified'].includes(m.status))?.value||'':emailFor(c)),linkedin=linkedInFor(c);
  const conversations=useMemo(()=>conversationIndex(state,now),[state,now]);
  const conversation=l?conversationView(conversations,l,c?.id):null;
- const taskTitle=(task:Task)=>{const lead=state.leads.find(l=>l.id===task.leadId);return callTaskTitle(task,lead?conversationView(conversations,lead,contactFor(lead,task)?.id):undefined)};
+ const taskTitle=(task:Task)=>{const lead=state.leads.find(l=>l.id===task.leadId);return callTaskTitle(task,lead?conversationView(conversations,lead,contactFor(lead,task)?.id):undefined,lead?callbackRetryContext(state,lead,task)?.title||task.title:task.title)};
  const shown=review?null:decision?.recommendations.find(r=>r.task.id===t?.id)||null;
  const success=(purpose?.rule==='callback-retry'?purpose.success:repair?.success)||(enabled&&shown?shown.task.successCriteria:purpose?.success||t?.successCriteria);
  const actionable=!!t&&!review&&core.isEligibleTask(state,t)&&!taskRestriction(state,t,now,false,enabled)&&(!enabled||!!shown);

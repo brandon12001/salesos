@@ -1,3 +1,4 @@
+import {callbackRetryContext} from '../lib/callTaskContext';
 import {callTaskTitle,conversationIndex,conversationView,type ConversationIndex} from '../lib/conversationHistory';
 import {contactFor} from '../lib/helpers';
 import {ConversationIndicator} from './ConversationHistory';
@@ -12,7 +13,7 @@ type Save=(id:string,input:OpportunityInput,expected:string,positive:boolean)=>s
 export function Opportunities({state,onOpen,onWork,onSave,copy}:{state:State;onOpen:(id:string)=>void;onWork:(task:Task)=>void;onSave:Save;copy:(value:string)=>void}){
  const [tick,setTick]=useState(0);
  const conversations=useMemo(()=>conversationIndex(state,new Date()),[state,tick]);
- const taskTitle=(t:Task)=>{const l=state.leads.find(l=>l.id===t.leadId);return callTaskTitle(t,l?conversationView(conversations,l,contactFor(l,t)?.id):undefined)};
+ const taskTitle=(t:Task)=>{const l=state.leads.find(l=>l.id===t.leadId);return callTaskTitle(t,l?conversationView(conversations,l,contactFor(l,t)?.id):undefined,l?callbackRetryContext(state,l,t)?.title||t.title:t.title)};
  useEffect(()=>{const timer=window.setInterval(()=>setTick(t=>t+1),15000);return()=>window.clearInterval(timer)},[]);
  const [search,setSearch]=useState(''),[filter,setFilter]=useState('open'),[editor,setEditor]=useState<{id:string;positive:boolean}|null>(null);
  const rows=useMemo(()=>opportunityRows(state,new Date()),[state,tick]),open=rows.filter(r=>!r.closed),due=open.filter(r=>r.due),gaps=open.filter(r=>r.gaps.length||r.attention.length);
