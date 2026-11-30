@@ -7,8 +7,9 @@ const core=require('./core.cjs');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'salesos-sync-'));
 const compile=cp.spawnSync(process.execPath,[path.resolve('node_modules/typescript/bin/tsc'),'--target','es2022','--module','commonjs','--skipLibCheck','--outDir',tmp,'--rootDir','src','src/lib/autosave.ts','src/lib/workspaceStore.ts','src/lib/workspaceSafety.ts','src/types.ts'],{encoding:'utf8'});
 if(compile.status!==0)throw Error(compile.stdout||compile.stderr);
+fs.symlinkSync(path.resolve('node_modules'),path.join(tmp,'node_modules'),'dir');
 const {Autosave,RevisionConflict}=require(path.join(tmp,'lib/autosave.js'));
-const {workspaceStore,accountKey}=require(path.join(tmp,'lib/workspaceStore.js'));
+const {workspaceStore,accountKey,decodeAccountCache}=require(path.join(tmp,'lib/workspaceStore.js'));
 const {protectCloudReplacement}=require(path.join(tmp,'lib/workspaceSafety.js'));
 const clone=x=>structuredClone(x);
 const all=[];
@@ -114,6 +115,33 @@ function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve
  // Storage failure blocks the user action before either UI or cloud can advance.
  const quotaStore=memory(),quota=engine(shared,quotaStore);await quota.start();const before=quota.getSnapshot().document;
  quotaStore.setItem=()=>{throw Error('quota exceeded')};assert.throws(()=>edit(quota,'must not save'));assert.equal(quota.getSnapshot().document,before);
+ // A main-cache quota error retries a lossless atomic compressed replacement.
+ const compressedStorage=memory();let capacity=350000;
+ const memorySet=compressedStorage.setItem;
+ compressedStorage.setItem=(key,value)=>{const used=[...compressedStorage.data].filter(([k])=>k!==key).reduce((n,[k,v])=>n+k.length+v.length,0);if(used+key.length+value.length>capacity)throw new DOMException('Fictional full storage','QuotaExceededError');memorySet(key,value)};
+ const smallCache={version:1,userId:'compressed-account',document:clone(guest),revision:7,dirty:true};
+ const packedStore=workspaceStore(compressedStorage,'compressed-account');packedStore.write(smallCache);
+ assert.deepEqual(packedStore.read(),smallCache);assert.equal(JSON.parse(compressedStorage.getItem(accountKey('compressed-account'))).version,1);
+ const largeCache=clone(smallCache);largeCache.document.meta.storageFixture={unicode:'Café £ € 中文 👋 \\ slash \u0000',rows:Array.from({length:18000},(_,i)=>({id:'fictional-history-'+i,notes:'Fictional call notes only. Promised actions, buyer evidence and task history stay complete.',at:'2026-11-20T10:00:00Z',outcome:i%3}))};
+ const storageStart=performance.now();packedStore.write(largeCache);const packedMs=performance.now()-storageStart;
+ const packedRaw=compressedStorage.getItem(accountKey('compressed-account'));
+ assert.equal(JSON.parse(packedRaw).encoding,'salesos-gzip-v1');assert.deepEqual(packedStore.read(),largeCache);
+ assert.ok(packedRaw.length<JSON.stringify(largeCache).length/3);assert.ok(packedMs<500,'large fictional snapshot compression must stay bounded');
+ const packedReload=workspaceStore(compressedStorage,'compressed-account');assert.deepEqual(packedReload.read(),largeCache);
+ const updatedPacked=clone(largeCache);updatedPacked.dirty=false;updatedPacked.revision=8;packedReload.write(updatedPacked);assert.deepEqual(packedReload.read(),updatedPacked);
+ assert.equal(workspaceStore(compressedStorage,'unrelated-account').read(),null);assert.throws(()=>workspaceStore(compressedStorage,'unrelated-account').write(largeCache),/Account mismatch/);
+ // The real controller can restart a compressed offline outbox and drain it once.
+ const compressedRemote=server(largeCache.document),controllerStorage=memory();const controllerSet=controllerStorage.setItem;
+ controllerStorage.setItem=(key,value)=>{if(value.length>350000)throw new DOMException('Fictional full storage','QuotaExceededError');controllerSet(key,value)};
+ const compressedController=engine(compressedRemote,controllerStorage,'compressed-controller');await compressedController.start();compressedController.setOnline(false);const compressedEdit=edit(compressedController,'compressed offline edit');compressedController.stop();
+ const compressedRestart=engine(compressedRemote,controllerStorage,'compressed-controller');await compressedRestart.start(false);assert.deepEqual(compressedRestart.getSnapshot().document,compressedEdit);assert.equal(compressedRestart.getSnapshot().dirty,true);await compressedRestart.start(true);await compressedRestart.flush();assert.deepEqual(compressedRemote.get().document,compressedEdit);assert.equal(compressedRemote.writes,1);assert.equal(compressedRestart.getSnapshot().dirty,false);
+ // Even compressed writes can fail: preserve the exact previous outbox and reject the action.
+ const intactPacked=compressedStorage.getItem(accountKey('compressed-account'));capacity=0;
+ assert.throws(()=>packedReload.write({...updatedPacked,revision:9}),/has not been saved/);assert.equal(compressedStorage.getItem(accountKey('compressed-account')),intactPacked);
+ assert.throws(()=>decodeAccountCache(JSON.stringify({encoding:'salesos-gzip-v1',bytes:20,data:'invalid'})));
+ compressedStorage.setItem=memorySet;compressedStorage.setItem(accountKey('corrupt-compressed'),JSON.stringify({encoding:'salesos-gzip-v1',bytes:20,data:'invalid'}));
+ const corruptCompressed=engine(shared,compressedStorage,'corrupt-compressed');await corruptCompressed.start();assert.equal(corruptCompressed.getSnapshot().ready,false);assert.equal(corruptCompressed.getSnapshot().status,'error');assert.equal(JSON.parse(compressedStorage.getItem(accountKey('corrupt-compressed'))).data,'invalid');
+ console.log('PASS: legacy/compressed cache, Unicode, account isolation, corrupt/failing storage preserves outbox; '+JSON.stringify({rawChars:JSON.stringify(largeCache).length,compressedChars:packedRaw.length,compressionMs:Math.round(packedMs)}));
  // Offline first use cannot create an empty replacement for unknown cloud records.
  const unknown=engine(shared);await unknown.start(false);assert.equal(unknown.getSnapshot().ready,false);assert.throws(()=>edit(unknown,'blocked'));
  // A disposed account ignores in-flight responses, preserving its durable outbox.

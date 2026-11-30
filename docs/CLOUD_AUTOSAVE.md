@@ -1,5 +1,13 @@
 # SalesOS cloud autosave
 
+## Main account cache quota fix — 30 November 2026
+
+PR #41 fixed recovery-copy quota, but the user subsequently hit quota on the main account key itself. The synchronous durable outbox now retries an actual quota failure with a versioned, lossless gzip/base64 envelope at the same key. Once compressed, future writes and reloads retain that format. Legacy JSON caches are still read directly; cloud documents and downloadable JSON remain the original v3 structure. The atomic same-key replacement does not remove the existing outbox or any unrelated browser data. Actions still persist before UI/cloud advancement. If compressed storage also fails, the previous entry and form draft remain intact with an actionable error.
+
+The small MIT compression dependency `fflate` is pinned to 0.8.2; synchronous level-1 gzip preserves the current transaction model and avoids adding asynchronous storage races to every sales action. This is compression, not encryption. Account validation, revision comparisons, offline retries, isolation and replacement protections remain. Corrupt compressed entries fail closed and are preserved. Older clients cannot decode the envelope and fail closed; do not roll back to a pre-codec client after writing compressed browser caches. Refresh to a compatible client or use the standard JSON backup, never clear the cache as recovery.
+
+Tests cover legacy compatibility, multi-megabyte Unicode snapshots, compression time/size, reload, quota-failed compressed writes, isolation/corruption and actual browser exhaustion while adding a prospect offline, reconnecting, signing in again and exporting standard JSON. Every fixture is fictional. No production cloud write or schema migration is needed.
+
 ## Recovery quota fix — 30 November 2026
 
 The conflict backup previously required a second full snapshot in localStorage. A large account could therefore keep its original outbox but fail to load the cloud winner with a raw quota error. Recovery now tries the existing account-scoped localStorage key, then uses an account-scoped IndexedDB record in `salesos-recovery-v1` / `workspaces` when that write fails. The controller awaits transaction completion before fetching/adopting cloud data; a stopped controller ignores the completion. Both-store failure preserves the original outbox and cloud record, leaves the conflict visible and gives a useful recovery error. The download remains an independent JSON copy. Guest migration uses the same awaited recovery path.
