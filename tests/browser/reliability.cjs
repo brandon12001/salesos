@@ -3,6 +3,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {isDeepStrictEqual}=require('node:util');
 const core=require('../core.cjs');const {poll,jwt}=require('./stack.cjs');
+const {gunzipSync,strFromU8}=require('fflate');
 const origin='http://127.0.0.1:5273',api='http://127.0.0.1:55421',mail='http://127.0.0.1:55424';
 const artifacts=path.resolve('.test-artifacts');fs.mkdirSync(artifacts,{recursive:true});
 const errors=[],lastFixtureEmail=new Map();let browser;
@@ -26,7 +27,7 @@ async function signin(p,box){
  await p.goto(link);await saved(p);
 }
 async function nav(p,name){if(await p.locator('.shell.is-collapsed').count()){if(await p.getByRole('button',{name:'Show navigation',exact:true}).count())await p.getByRole('button',{name:'Show navigation',exact:true}).click();else await p.locator('.manage-toolbar .icon-btn').click()}await p.locator('nav').getByRole('button',{name:new RegExp('^'+name)}).click()}
-async function cache(p){return p.evaluate(()=>{const k=Object.keys(localStorage).find(k=>k.startsWith('salesos.account.v1.')&&!k.endsWith('.recovery'));return k?JSON.parse(localStorage.getItem(k)):null})}
+async function cache(p){const stored=await p.evaluate(()=>{const k=Object.keys(localStorage).find(k=>k.startsWith('salesos.account.v1.')&&!k.endsWith('.recovery'));return k?JSON.parse(localStorage.getItem(k)):null});return stored?.encoding==='salesos-gzip-v1'?JSON.parse(strFromU8(gunzipSync(Buffer.from(stored.data,'base64')))):stored}
 async function state(p){return (await cache(p)).document}
 async function openNew(p,name){await nav(p,'Prospects');await p.getByRole('button',{name:'New prospect',exact:true}).click();const d=p.getByRole('dialog');await d.getByLabel('Company *',{exact:true}).fill(name);await d.getByLabel('Contact name',{exact:true}).fill('Fictional CFO');await d.getByLabel('Mobile',{exact:true}).fill('07700900111');await d.getByLabel('Email',{exact:true}).fill('fictional@salesos.example');return d}
 async function add(p,name){const d=await openNew(p,name);await d.getByRole('button',{name:'Save prospect',exact:true}).click();await d.waitFor({state:'hidden'});await saved(p)}
@@ -70,6 +71,7 @@ async function recoveryDownload(p,button,file){const pending=p.waitForEvent('dow
  assert.deepEqual(durableRecovery.document,conflictLocal);await b.evaluate(()=>localStorage.removeItem('fictional-quota-filler'));
  await a.reload();await saved(a);assert.ok(!(await state(a)).leads.some(l=>l.company==='Fictional Competing Edit Ltd'));
  console.log('PASS: competing edits pause; full localStorage falls back to committed IndexedDB recovery; both-store failure keeps local/cloud intact; JSON exports and cloud winner preserved');
+ await require('./account_cache.cjs')({other,saved,state,cache,restore,nav,openNew,core,calling,recoveryDownload,signin});
  await c1.setOffline(true);const offline=await openNew(a,'Fictional Offline Ltd');await offline.getByRole('button',{name:'Save prospect',exact:true}).click();await a.getByRole('button',{name:'Offline · changes queued',exact:true}).waitFor();assert.equal((await cache(a)).dirty,true);await c1.setOffline(false);await saved(a);await a.reload();await saved(a);assert.ok((await state(a)).leads.some(l=>l.company==='Fictional Offline Ltd'));
  await c1.route(api+'/rest/v1/rpc/salesos_save_workspace',r=>r.fulfill({status:503,contentType:'application/json',body:JSON.stringify({message:'Fictional service outage'})}));const failed=await openNew(a,'Fictional Failed Save Ltd');await failed.getByRole('button',{name:'Save prospect',exact:true}).click();await a.getByRole('button',{name:'Save pending',exact:true}).waitFor();assert.equal((await cache(a)).dirty,true);await c1.unroute(api+'/rest/v1/rpc/salesos_save_workspace');await nav(a,'Settings');await a.getByRole('button',{name:'Check connection',exact:true}).click();await saved(a);assert.ok((await state(a)).leads.some(l=>l.company==='Fictional Failed Save Ltd'));
  console.log('PASS: actual browser disconnection queues/retries; HTTP save failure visible and recoverable');

@@ -1,6 +1,24 @@
 import type {State} from '../types';
 import type {CachedWorkspace,WorkspaceStore} from './autosave';
+import {gzipSync,gunzipSync,strToU8,strFromU8} from 'fflate';
 export function accountKey(userId:string){return 'salesos.account.v1.'+userId}
+const cacheEncoding='salesos-gzip-v1';
+export function decodeAccountCache(raw:string):CachedWorkspace{
+ const stored=JSON.parse(raw);
+ if(stored?.encoding!==cacheEncoding)return stored as CachedWorkspace;
+ if(typeof stored.data!=='string'||!Number.isSafeInteger(stored.bytes)||stored.bytes<1||stored.bytes>64*1024*1024)throw new Error('Invalid compressed account cache.');
+ const packed=Uint8Array.from(atob(stored.data),char=>char.charCodeAt(0));
+ const bytes=gunzipSync(packed,{out:new Uint8Array(stored.bytes)});
+ if(bytes.length!==stored.bytes)throw new Error('Incomplete account cache.');
+ return JSON.parse(strFromU8(bytes)) as CachedWorkspace;
+}
+function compressAccountCache(json:string){
+ const bytes=strToU8(json);if(bytes.length>64*1024*1024)throw new Error('Account cache is too large.');
+ const packed=gzipSync(bytes,{level:1,mtime:0});
+ let binary='';for(let i=0;i<packed.length;i+=32768)binary+=String.fromCharCode(...packed.subarray(i,i+32768));
+ return JSON.stringify({encoding:cacheEncoding,bytes:bytes.length,data:btoa(binary)});
+}
+function quotaExceeded(error:unknown){return error instanceof DOMException&&(error.name==='QuotaExceededError'||error.name==='NS_ERROR_DOM_QUOTA_REACHED')}
 // Recovery must not require room for another complete copy in localStorage.
 // Wait for the IndexedDB transaction to commit before replacing the live cache.
 function recoverInDatabase(key:string,record:unknown):Promise<void>{
@@ -26,9 +44,20 @@ function recoverInDatabase(key:string,record:unknown):Promise<void>{
 }
 export function workspaceStore(storage:Pick<Storage,'getItem'|'setItem'>,userId:string):WorkspaceStore{
  const key=accountKey(userId);
+ let compressed=false;
  return {
-  read:()=>{const raw=storage.getItem(key);return raw?JSON.parse(raw) as CachedWorkspace:null},
-  write:cache=>{if(cache.userId!==userId)throw new Error('Account mismatch.');storage.setItem(key,JSON.stringify(cache))},
+  read:()=>{const raw=storage.getItem(key);if(!raw)return null;const cache=decodeAccountCache(raw);compressed=JSON.parse(raw)?.encoding===cacheEncoding;return cache},
+  write:cache=>{
+   if(cache.userId!==userId)throw new Error('Account mismatch.');
+   const json=JSON.stringify(cache);
+   if(!compressed){
+    try{storage.setItem(key,json);return}
+    catch(error){if(!quotaExceeded(error))throw error}
+   }
+   // setItem replaces this same key atomically; never delete the existing outbox.
+   try{storage.setItem(key,compressAccountCache(json));compressed=true}
+   catch{throw new Error('Browser storage is full or unavailable. The browser update has not been saved; your previous browser copy is intact. Keep this tab open and download a JSON backup before retrying.')}
+  },
   recover:async document=>{
    const record={at:new Date().toISOString(),document};
    try{storage.setItem(key+'.recovery',JSON.stringify(record))}

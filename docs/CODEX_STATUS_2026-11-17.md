@@ -1,3 +1,11 @@
+# Current update — 30 November 2026: main account cache quota
+
+PR #41 is released at merge `37b31ee22aa4ee755b76642d5755fc6ea8b4b9d4`, READY `dpl_8ucjmGsu2XciQ7ve2bT9MCLA7DL5`, canonical https://salesos-up-next7.vercel.app/. Install/build/all 31 suites and local/GitHub full browser passed. Revision 427 / fingerprint `901e6b7effed84416ad237b47c659075` and counts 477 companies / 744 tasks / 1,266 activities were unchanged through release. The existing private revision-427 recoverable snapshot remains available; a fresh full production export was rejected as unnecessary contact/activity data export. Use metadata/fingerprint checks and the verified existing snapshot while it still matches; do not repeat the full-export request or route around that rejection.
+
+The user now reports the main account-key `setItem` exceeding quota. This is distinct from `.recovery`. Work is isolated on `fix/account-cache-quota`: retain synchronous write-before-action persistence, retry real quota errors with a lossless compressed account-cache envelope, read old JSON caches and preserve standard cloud/JSON data. No async rewrite of all actions, no cleanup/deletion of user storage, no cloud overwrite or real prospect test activity. See [cloud autosave](CLOUD_AUTOSAVE.md). Run install/build/all suites and full fictional browser/final-head CI, verify matching recoverable backup and deploy under standing authorisation. Live recovery/any unsynced-activity reconciliation remains a user check. Pre-codec clients fail closed on compressed caches; never reset or clear them as a workaround.
+
+---
+
 # Current update — 30 November 2026: conflict recovery browser quota
 
 PR #40 is released through `f9870f8cf48a33fc7cb877cac7c04a306d1031ab`, production READY `dpl_EYBXkBzwd2EhfRavyZpjfk3gdeQg`. The authorised task-only append advanced workspace 426 → 427, adding 81 calls to 19 existing due calls: 100 distinct callable numbers at 09:00. All 663 original tasks, 477 companies, 1,266 activities, other payload fields and research budget were preserved; automatic reserve replenishment stayed off and planner replay added zero tasks. Both final-head CI runs, build, 31 suites and full fictional browser suite passed.
