@@ -1,3 +1,13 @@
+# Current update — 30 November 2026: conversation status and previous-call context
+
+PR #43 is released at `657ecfe4df5bcf97a4763b795fb5857ff620956f`, production READY `dpl_ABh6McWNpwvpowMpCHRviKhpwnTS`. Build, all 32 suites and full isolated/local plus final-head GitHub browser checks passed. The authorised guarded metadata rollout completed revision 443 → 444: 17 Small Business placements (one genuine opportunity preserved), seven holds and five qualification priorities; all 37 names matched. Original leads/tasks/activities, unrelated metadata/settings, exception records and automatic replenishment OFF were verified intact. Scoped recoverable metadata backups and per-company results are private under `/workspace/work/private-commercial-rollout-2026-11-30`. Historical PR #43 planning below is superseded.
+
+The user now requests obvious spoken-versus-not-spoken status and previous notes on follow-up calls. Branch `improve/contact-conversation-status`, worktree `/workspace/salesos-contact-history`. See [conversation history rules](CONVERSATION_HISTORY.md). The display reads existing saved outcomes only, distinguishes named/other/unknown contacts, retains earlier conversation notes after unanswered retries, and states when notes are missing. Phone copy and outcomes stay in the pinned dock. No production data write/migration or eligibility change is required. Never fabricate notes or infer engagement from a follow-up title. A narrow SELECT of the user-named example found a prior unanswered attempt with blank notes; those facts were explained without exporting the workspace or committing real records.
+
+Run install/build/all 33 suites and targeted/full fictional browser checks, then final-head CI before the standing-authorised release. Preserve the existing private recoverable snapshots and immutable prior deployment as rollback; this read-only client needs no new contact/activity export. Verify the intended repository/project/team/commit, READY production and canonical alias. Live sign-in remains the user's manual check; production records must never serve as test fixtures.
+
+---
+
 # Current update — 30 November 2026: manual Small Business and commercial FX suitability
 
 PR #42 is released through `9c1f4ce942fc313146b89966f5c398b09b4a823b`, production READY `dpl_CE7H2LQaX3SMjogAy7apvLbrKc7h`. Build, 31 suites and full fictional local/GitHub browser checks passed; the user confirmed access. Main account-cache quota now falls back to synchronous lossless compression; recovery snapshots retain IndexedDB fallback. Never clear storage as recovery.
