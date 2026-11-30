@@ -32,7 +32,7 @@ export function callableDueTasks(s:State,now:Date){
 export function reserveCallCandidates(s:State,now:Date,minimum=s.settings.reserveMinScore??60){
  if(!callKpi(s,now).active)return [];
  return (core.reserveRank(s) as import('../types').Lead[]).filter(l=>
-  !core.reserveEligibility(s,l,minimum)&&!!channel(s,l,'call'));
+  !core.reserveEligibility(s,l,minimum)&&core.commercialAutoEligible(s,l)&&!!channel(s,l,'call'));
 }
 export type CallRefill={activated:number;skipped:number;names:string[];available:number;remainingReserve:number};
 export function reserveActivationSlots(s:State){

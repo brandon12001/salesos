@@ -8,7 +8,7 @@ import {callPreparation} from './callPreparation';
 import {callbackRetryContext} from './callTaskContext';
 import {callKpi} from './kpiFirst';
 
-export const WORK_QUEUES=[{id:'opportunity',label:'Opportunities'},{id:'qualified',label:'Qualified'},{id:'gold',label:'Gold'},{id:'standard',label:'Standard'}] as const;
+export const WORK_QUEUES=[{id:'opportunity',label:'Opportunities'},{id:'qualified',label:'Qualified'},{id:'gold',label:'Gold'},{id:'standard',label:'Standard'},{id:'small_business',label:'Small Business'}] as const;
 export type WorkCategory=typeof WORK_QUEUES[number]['id'];
 export type QueueSelection=WorkCategory|'recommended';
 export type QueueEvidence={category:WorkCategory;contactId:string;observedAt:string;evidence:string;attested:boolean};
@@ -29,7 +29,7 @@ const fxStamp=(s:State,l:Lead)=>{const f=commercialFor(s,l).impact;return JSON.s
 function researchStamp(s:State,l:Lead){const p=callPreparation(s,l);return JSON.stringify([l.company,l.companyNumber,l.companyDomain,l.businessDescription,l.researchDate,l.researchRationale,l.researchSources,l.researchConfidence,l.callObjective,p]);}
 export function queueStamp(s:State,l:Lead){return JSON.stringify([l.id,l.status,l.leadPool,interestStamp(l),fxStamp(s,l),researchStamp(s,l),l.contacts.map(c=>[c.id,c.name,c.roleStatus,c.active,c.optedOut,c.methods]),s.readinessHistory.filter(h=>h.leadId===l.id),s.activities.filter(a=>a.leadId===l.id&&a.type==='Call'&&['Meaningful conversation','Callback requested','Meeting booked'].includes(a.outcome)),data(s).records[l.id]??null]);}
 function recordedAt(at:string,now:Date){const n=Date.parse(at);return Number.isFinite(n)&&n<=+now;}
-function validRecord(record:QueueRecord|undefined,now:Date):record is QueueRecord{return !!record&&category(record.category)&&['evidence','contactId','interestBaseline','fxBaseline','researchBaseline','observedAt','at'].every(k=>typeof record[k as keyof QueueRecord]==='string')&&!!record.evidence.trim()&&recordedAt(record.at,now)&&(dateAge(record.observedAt,now)??-1)>=0&&(record.category==='standard'||record.attested===true);}
+function validRecord(record:QueueRecord|undefined,now:Date):record is QueueRecord{return !!record&&category(record.category)&&['evidence','contactId','interestBaseline','fxBaseline','researchBaseline','observedAt','at'].every(k=>typeof record[k as keyof QueueRecord]==='string')&&(record.category==='small_business'||!!record.evidence.trim())&&recordedAt(record.at,now)&&(dateAge(record.observedAt,now)??-1)>=0&&(['standard','small_business'].includes(record.category)||record.attested===true);}
 function relevantContact(s:State,l:Lead,c:Contact){return !!c.name.trim()&&contactAllowed(s,l,c)&&c.roleStatus==='decision_maker';}
 function conversation(s:State,l:Lead,now:Date,requireDecisionMaker=true){
  return s.activities.filter(a=>a.leadId===l.id&&a.type==='Call'&&['Meaningful conversation','Callback requested','Meeting booked'].includes(a.outcome)&&recordedAt(a.at,now)&&l.contacts.some(c=>c.id===a.contactId&&(requireDecisionMaker?relevantContact(s,l,c):!!c.name.trim()&&contactAllowed(s,l,c)))).sort((a,b)=>b.at.localeCompare(a.at))[0];
@@ -63,6 +63,7 @@ export function classifyWork(s:State,l:Lead,now:Date):WorkClassification{
  if(facts.interest&&(!valid||record.interestBaseline!==interestStamp(l)))return result('opportunity','Buyer-confirmed interest and a relevant conversation',l.readinessEvidence,l.readinessUpdatedAt,facts.interestCall!.contactId||'');
  if(valid&&record.category==='qualified')return result('qualified','Meaningful FX activity explicitly confirmed',record.evidence,record.observedAt,record.contactId);
  if(facts.qualified&&(!valid||record.fxBaseline!==fxStamp(s,l)))return result('qualified','Recurring FX activity and commercial impact confirmed',commercialFor(s,l).impact.value,l.fx.updatedAt||'',facts.call!.contactId||'');
+ if(valid&&record.category==='small_business')return result('small_business','Manual lower-commercial-potential queue',record.evidence,record.observedAt,record.contactId);
  if(valid&&record.category==='gold'){
   const changed=record.researchBaseline!==researchStamp(s,l),gaps=goldGaps(s,l,now);
   if(!changed&&!gaps.length)return result('gold','Research reviewed and approved',record.evidence,record.at,record.contactId);
@@ -78,9 +79,10 @@ export function recordQueueEvidence(s:State,leadId:string,input:QueueEvidence,ex
  supported(s);const l=s.leads.find(l=>l.id===leadId);if(!l)throw Error('Prospect missing.');
  if(queueStamp(s,l)!==expected)throw Error('This prospect or its evidence changed. Close and reopen the review.');
  if(!category(input.category))throw Error('Choose an available classification.');
- if(!input.evidence.trim()||input.evidence.length>2000)throw Error('Record supporting evidence or a correction reason (up to 2,000 characters).');
+ if(input.category!=='small_business'&&!input.evidence.trim()||input.evidence.length>2000)throw Error('Record supporting evidence or a correction reason (up to 2,000 characters).');
  const age=dateAge(input.observedAt,now);if(age===null||age<0)throw Error('Choose the actual non-future evidence date.');
- if(input.category!=='standard'){
+ if(input.category==='small_business'&&(l.stage!=='Prospecting'||l.fx.flows.some(f=>f.confidence==='confirmed'&&f.amount>0)||['opportunity','qualified'].includes(classifyWork(s,l,now).category)))throw Error('Confirmed FX qualification and genuine opportunities cannot be moved into Small Business.');
+ if(!['standard','small_business'].includes(input.category)){
   const c=l.contacts.find(c=>c.id===input.contactId);if(!c||!c.name.trim()||!contactAllowed(s,l,c))throw Error('Choose a named, permitted contact.');
   if(!input.attested)throw Error('Confirm the evidence meets this category before saving.');
   if(input.category==='gold'){const gaps=goldGaps(s,l,now);if(gaps.length)throw Error(gaps[0]);}
@@ -102,15 +104,17 @@ function rank(id:WorkCategory){return WORK_QUEUES.findIndex(q=>q.id===id);}
 // Contact-detail administration stays in Contact Resolution for now.
 // Explicit promises are still protected; this never completes or deletes a task.
 export function focusTaskAllowed(t:Task){return t.type!=='research'||protectedTask(t);}
+export function commercialViewAllowed(s:State,t:Task){const l=s.leads.find(l=>l.id===t.leadId);return t.status!=='pending'||!l||!core.commercialProspectingReason(s,l,t);}
 function viewTasks(s:State,tasks:Task[],classes:Map<string,WorkClassification>,now:Date){
  const selected=selectedQueue(s),seen=new Set<string>();
  const phase=callKpi(s,now),callsOnly=phase.enabled?phase.active:s.settings.coldCallMode===1;
  const retryIds=new Set(tasks.filter(t=>{if(t.type!=='call'||(!t.dedupeKey?.startsWith('retry:')&&!t.sourceActivityIds?.length))return false;const l=s.leads.find(l=>l.id===t.leadId);return l&&callbackRetryContext(s,l,t)}).map(t=>t.id));
  const order=(t:Task)=>{const value=rank(classes.get(t.leadId||'')?.category||'standard');return value<2?value:retryIds.has(t.id)?2:value+1};
  return filteredIndustryTasks(s,tasks).filter(t=>{
-  if(!focusTaskAllowed(t)||seen.has(t.id))return false;seen.add(t.id);
+  if(!focusTaskAllowed(t)||!commercialViewAllowed(s,t)||seen.has(t.id))return false;seen.add(t.id);
   if(protectedTask(t))return true;
-  return (!callsOnly||['call','callback'].includes(t.type))&&(selected==='recommended'||(classes.get(t.leadId||'')?.category||'standard')===selected);
+  const kind=classes.get(t.leadId||'')?.category||'standard';
+  return (!callsOnly||['call','callback'].includes(t.type))&&(selected==='recommended'?kind!=='small_business'||!!t.leadId&&core.commercialProtectedLead(s,core.getLead(s,t.leadId)):kind===selected);
  }).sort((a,b)=>Number(protectedTask(b))-Number(protectedTask(a))||(protectedTask(a)?a.dueAt.localeCompare(b.dueAt)||(a.dueTime||'23:59').localeCompare(b.dueTime||'23:59'):order(a)-order(b)));
 }
 export function legacyActionableTasks(s:State,now:Date){return (core.due(s,now) as Task[]).filter(t=>!taskRestriction(s,t,now,false,false));}
@@ -120,13 +124,13 @@ export function focusDecision(s:State,d:Decision,now:Date,classes=queueClassific
  return {...industry,recommendations:industry.recommendations.filter(r=>order.has(r.task.id)).sort((a,b)=>order.get(a.task.id)!-order.get(b.task.id)!)};
 }
 export function queueCounts(s:State,tasks:Task[],classes:Map<string,WorkClassification>,now:Date){
- const counts={opportunity:0,qualified:0,gold:0,standard:0},seen=new Set<string>();let commitments=0;
+ const counts={opportunity:0,qualified:0,gold:0,standard:0,small_business:0},seen=new Set<string>();let commitments=0;
  const phase=callKpi(s,now),callsOnly=phase.enabled?phase.active:s.settings.coldCallMode===1;
  for(const t of filteredIndustryTasks(s,tasks)){
-  if(!focusTaskAllowed(t)||seen.has(t.id)||!isDue(t,now)||taskRestriction(s,t,now,false,s.settings.intelligenceMode===1))continue;seen.add(t.id);
+  if(!focusTaskAllowed(t)||!commercialViewAllowed(s,t)||seen.has(t.id)||!isDue(t,now)||taskRestriction(s,t,now,false,s.settings.intelligenceMode===1))continue;seen.add(t.id);
   if(protectedTask(t)){commitments++;continue;}
   if(callsOnly&&!['call','callback'].includes(t.type))continue;
   counts[classes.get(t.leadId||'')?.category||'standard']++;
  }
- return {counts,commitments,total:Object.values(counts).reduce((n,c)=>n+c,0)+commitments};
+ return {counts,smallBusinessProspects:[...classes.values()].filter(c=>c.category==='small_business').length,commitments,total:Object.values(counts).reduce((n,c)=>n+c,0)+commitments};
 }

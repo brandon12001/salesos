@@ -32,16 +32,16 @@ export function activeCallSupplyPlan(s:State,now:Date){
  for(const r of registry(s).records)if(r.date===date)calledNumbers.add(core.phoneDial(r.number));
  const selected=selectedQueue(s),classes=new Map<string,string>();
  const category=(l:State['leads'][number])=>{if(!classes.has(l.id))classes.set(l.id,classifyWork(s,l,now).category);return classes.get(l.id)!};
- function candidate(source:Task,ignore=''){
+ function candidate(source:Task,ignore='',existing=false){
   const l=s.leads.find(l=>l.id===source.leadId),tasks=byLead.get(source.leadId||'')||[],h=history.get(source.leadId||'');
-  if(!l||!ROUTINE.has(source.type)||!['sequence','followup'].includes(source.origin)||source.dueTime||protectedTask(source)||!isDue(source,now)||!core.isEligibleTask(s,source)||taskRestriction(s,source,now,false,false))return null;
+  if(!l||!ROUTINE.has(source.type)||!['sequence','followup'].includes(source.origin)||source.dueTime||protectedTask(source)||!isDue(source,now)||!core.isEligibleTask(s,source)||taskRestriction(s,source,now,false,false,existing)||!existing&&!core.commercialAutoEligible(s,l))return null;
   if(l.stage!=='Prospecting'||(l.readiness||1)>2||l.lastMeaningfulAt||['paused','blocked','complete'].includes(l.sequenceState)||leadRestriction(s,l,now)||['opportunity','qualified'].includes(category(l)))return null;
   if(tasks.some(t=>t.id!==ignore&&(protectedTask(t)||CALLS.has(t.type)||['research','review','deal','manual'].includes(t.type))))return null;
   if(!h?.last||h.warm||h.today||h.failed>=3||!h.failed||core.businessAdd(localDate(new Date(h.last)),2)>date)return null;
   const route=channel(s,l,'call',source.contactId);if(!route||route.contact.id!==h.contact||calledNumbers.has(core.phoneDial(route.method.value)))return null;
   return {lead:l,source,route,last:h.last};
  }
- const stale=pending.filter(isSupplyCall).filter(t=>{const source=taskById.get(sourceId(t)),c=source&&candidate(source,t.id);return !c||c.route.contact.id!==t.contactId||!channel(s,c.lead,'call',t.contactId,t.methodId)});
+ const stale=pending.filter(isSupplyCall).filter(t=>{const source=taskById.get(sourceId(t)),c=source&&candidate(source,t.id,true);return !c||c.route.contact.id!==t.contactId||!channel(s,c.lead,'call',t.contactId,t.methodId)});
  const staleIds=new Set(stale.map(t=>t.id));
  const due=pending.filter(t=>!staleIds.has(t.id)&&CALLS.has(t.type)&&isDue(t,now)&&core.isEligibleTask(s,t)&&!taskRestriction(s,t,now,false,false)&&industryAllowsTask(s,t)&&(protectedTask(t)||selected==='recommended'||!!t.leadId&&category(core.getLead(s,t.leadId))===selected));
  const calls=minuteKpi(s,now).calls,target=Math.max(1,Math.min(1000,Math.floor(s.settings.callGoal||100))),needed=Math.max(0,target-calls-due.length);
