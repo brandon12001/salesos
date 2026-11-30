@@ -400,8 +400,9 @@
     for(let l of s.leads){if(l.status!=='Active'||l.stage==='First Trade'||l.leadPool==='reserve')continue;let p=potentialForLead(l,s.settings);data.discovered+=p.discovered;data.qualified+=p.qualified;data.revenue+=p.revenue;data.unconverted+=p.unconverted;data.assumedMargin+=p.assumedMargin;data.weighted+=p.revenue*(STAGE_PROB[l.stage]||0);data.byStage[l.stage]=(data.byStage[l.stage]||0)+p.revenue;data.rows.push({...p,id:l.id,company:l.company,stage:l.stage,readiness:l.readiness,probability:STAGE_PROB[l.stage]||0})}
     data.rows.sort((a,b)=>b.revenue-a.revenue);return data;
   }
-  // Commercial suitability is an independent, opt-in cold-prospecting gate.
-  // It never changes eligibility/status, cancels tasks or establishes FX volume.
+  // Commercial suitability excludes explicitly low-potential cold prospects.
+  // Missing FX evidence is not a reason to block discovery calls.
+  // It never changes stored qualification/status, cancels tasks or establishes FX volume.
   function commercialAssessment(s,l){return s.meta?.commercialSuitability?.version===1?s.meta.commercialSuitability.records?.[l.id]||{}:{}}
   const commercialEngagementCache=new WeakMap();
   function commercialEngaged(s,l){
@@ -425,7 +426,7 @@
     if(s.settings.commercialSuitabilityGate!==1&&!r.researchHold&&r.override!=='exclude')return true;
     if(commercialProtectedLead(s,l))return true;
     if(r.override==='exclude'||r.researchHold&&!(r.override==='allow'&&String(r.overrideReason||'').trim()))return false;
-    return s.settings.commercialSuitabilityGate!==1||commercialApproved(r)||r.override==='allow'&&!!String(r.overrideReason||'').trim();
+    return s.settings.commercialSuitabilityGate!==1||r.classification!=='below'||r.override==='allow'&&!!String(r.overrideReason||'').trim();
   }
   function commercialProspectingReason(s,l,t){
     const r=commercialAssessment(s,l),isSmall=smallBusiness(s,l);
@@ -435,7 +436,7 @@
     if(r.override==='exclude')return 'Manually excluded from cold prospecting: '+(r.overrideReason||'review commercial suitability.');
     if(r.researchHold&&!allow)return 'Commercial research hold: '+(r.reason||'establish commercial suitability before prospecting.');
     if(smallBusiness(s,l))return s.meta.workQueues.selected==='small_business'?'':'Small Business is outside normal Focus. Select its queue explicitly.';
-    if(s.settings.commercialSuitabilityGate===1&&t.type==='call'&&!allow&&!commercialApproved(r))return 'Commercial suitability: establish Confirmed or Likely £1m+ annual FX, or record a manual override.';
+    if(s.settings.commercialSuitabilityGate===1&&t.type==='call'&&!allow&&r.classification==='below')return 'Reviewed Below £1m FX: outside normal cold calling. Record a reasoned manual override to make a qualification call.';
     return '';
   }
   function isEligibleTask(s,t){if(t.status!=='pending')return false;if(!t.leadId)return true;

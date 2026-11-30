@@ -21,7 +21,7 @@ The runner uses `/usr/bin/chromium` when installed, otherwise Playwright's downl
 
 ## Coverage
 
-`commercial_suitability.cjs` covers the manual Small Business queue, strict annual-FX evidence gate in all three engines, protected commitments, explicit selection and counts, unchanged discovery/history/tasks, review form validation, cloud reload/separate sessions, JSON backup, competing assessment recovery and 320/390/768/1440px layout. The full runner allows 11 minutes for the expanded suite; each browser action still has its existing timeout. Fixtures remain entirely fictional.
+`commercial_suitability.cjs` covers the manual Small Business queue, commercial exclusion filter in all three engines, unassessed discovery eligibility without fabricated qualification, protected commitments, explicit selection and counts, unchanged discovery/history/tasks, review form validation, cloud reload/separate sessions, JSON backup, competing assessment recovery and 320/390/768/1440px layout. The full runner allows 11 minutes for the expanded suite; each browser action still has its existing timeout. Fixtures remain entirely fictional.
 
 The suite checks refresh; sign-out/sign-in; independent sessions of the same account; account isolation through REST/RLS; duplicate-tab locks; competing writes with backup and explicit recovery; browser offline/reconnect; a failed HTTP save and retry; quota failures with prospect/contact/method drafts retained; clipboard copying versus actual outcomes; No Answer, Connected, Wrong Person and Invalid Number; hidden readiness field safety; promised callbacks; passive reserve and manual reclaim approval; full JSON export/restore into another fictional account; 320/390/768/1440px Focus layout; and navigation timings.
 
