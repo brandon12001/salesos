@@ -56,7 +56,7 @@ export function workspaceStore(storage:Pick<Storage,'getItem'|'setItem'>,userId:
    }
    // setItem replaces this same key atomically; never delete the existing outbox.
    try{storage.setItem(key,compressAccountCache(json));compressed=true}
-   catch{throw new Error('Browser storage is full or unavailable. This action has not been saved; your previous browser copy is intact. Keep this tab open and download a JSON backup before retrying.')}
+   catch{throw new Error('Browser storage is full or unavailable. The browser update has not been saved; your previous browser copy is intact. Keep this tab open and download a JSON backup before retrying.')}
   },
   recover:async document=>{
    const record={at:new Date().toISOString(),document};
