@@ -48,5 +48,18 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await nav(a,'Settings');await upload();await a.getByRole('button',{name:'Discard CSV'}).waitFor();
  assert.equal(await a.getByRole('button',{name:/^Update [0-9]+ matched company profiles$/}).count(),1);
  assert.equal(await a.getByRole('button',{name:'Update 0 matched company profiles'}).isDisabled(),true,'reimport is idempotent');
+ const evidenceCsv=[
+  ['Company','Countries Mentioned','Relationship Type','Evidence Entity','Evidence Strength','Review Date','International Activity Evidence','Research Sources','Commercial Hypothesis'],
+  [rec.company,'France','Planned expansion','Fictional Parent plc','Direct company announcement','2026-11-01','The parent announced a French office.','https://example.invalid/plan','Ask who will fund the office.']
+ ].map(toRow).join('\n');
+ await a.getByLabel('Company clarity CSV').setInputFiles({name:'fictional-country-evidence.csv',mimeType:'text/csv',buffer:Buffer.from(evidenceCsv)});
+ a.once('dialog',dialog=>void dialog.accept());
+ await a.getByRole('button',{name:'Update 1 matched company profiles'}).click();await saved(a);
+ await a.reload();await saved(a);await nav(a,'Focus Mode');
+ await summary.getByText('Countries mentioned: Germany; UK; France',{exact:true}).waitFor();
+ await summary.getByText('Country evidence · Planned expansion',{exact:true}).click();
+ for(const label of ['Evidence entity: Fictional Parent plc','Evidence strength: Direct company announcement','Reviewed: 2026-11-01','Source finding: The parent announced a French office.','Commercial hypothesis: Ask who will fund the office.'])await summary.getByText(label,{exact:true}).waitFor();
+ assert.equal(await summary.getByRole('link',{name:'example.invalid'}).getAttribute('href'),'https://example.invalid/plan');
+ const finalState=await state(a);assert.deepEqual(finalState.activities,updated.activities);assert.deepEqual(finalState.tasks,updated.tasks);
  console.log('PASS: browser company-clarity preview, safe enrichment, no Salesforce changes, visible Focus one-liner and unchanged activity');
 };

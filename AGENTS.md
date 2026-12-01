@@ -60,6 +60,10 @@ The user has explicitly chosen to score prospects in ChatGPT and upload an enric
 
 ## Product management rule
 
+### Country evidence for commercial prospecting
+
+Accept sourced overseas offices, subsidiaries, suppliers, manufacturers, customer markets, recruitment assignments, distributors, historical activity, announced plans and related group operations. Record the relationship, named evidence entity, evidence strength, review date and source. Identify historical dates and distinguish a source finding from a commercial hypothesis. A named group or trading brand can be the subject while its contracting entity is unknown. Financial accounts and confirmed FX belong only to the entity supported by their evidence. Country enrichment is independent of Focus eligibility, CRM restrictions, outcomes and FX qualification. See [company enrichment](docs/COMPANY_CLARITY_ENRICHMENT.md).
+
 ### Call wording must reflect recorded conversations — 30 November 2026
 
 The user clarified that generic “Follow-up call” wrongly implies previous conversation. Use read-only presentation of generic pending calls: First call attempt; Retry call — not yet spoken; Continue conversation only for a recorded conversation with the named contact. Completed/recent/history views must not resurrect the generic title: show the task's recorded call outcome, or a neutral completed-task label when the call evidence is missing. Show uncertain attribution explicitly. Keep promises/requested-callback retries and specific buyer objectives distinct. Display spoken/not-spoken status independently of all seven pipeline stages and eight readiness levels. Do not rewrite stored task titles, schedules, history, qualification or call accounting just to change UI wording. See [conversation history](docs/CONVERSATION_HISTORY.md).
