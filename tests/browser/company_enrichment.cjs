@@ -10,7 +10,12 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  const recruiter=['Fictional Business Recruiter Ltd','00004561','business-recruiter.example','Fictional Finance Director','Recruits engineers and technical contractors for businesses in Germany and the UK.','Recruitment & Staffing','Germany; UK','','GBP/EUR','Offices in Germany; invoice currency not verified','Previous research (not rechecked)','Verify website','https://example.invalid','Germany contract staffing may involve EUR conversion','Confirm which currencies contractors are paid in','Currency unverified','0','Hold'];
  const machine=['Fictional Business Machinery Ltd','00009812','business-machinery.example','Fictional Machinery CFO','Imports specialist equipment for factories and engineering workshops.','Machinery & Equipment Distribution','Italy','','GBP/EUR','Supplier located in Italy; invoice currency unknown','Website reviewed','', 'https://example.invalid','Potential overseas supply','Confirm EUR invoices','Not verified','100','Cleared'];
  const csv=[toRow(header),toRow(recruiter),toRow(recruiter),toRow(machine)].join('\n');
- await restore(a,s);await nav(a,'Settings');
+ await restore(a,s);
+ await nav(a,'Focus Mode');
+ const summary=a.getByRole('region',{name:'Company business summary'});
+ await summary.getByText('Countries mentioned: No countries mentioned',{exact:true}).waitFor();
+ assert.equal((await state(a)).leads[0].countriesMentioned,'','viewing an empty country field must leave it empty');
+ await nav(a,'Settings');
  const upload=async()=>{await a.getByLabel('Company clarity CSV').setInputFiles({name:'business-clarity-fictional.csv',mimeType:'text/csv',buffer:Buffer.from(csv)})};
  await upload();await a.getByText('Enrichment preview — nothing saved yet',{exact:true}).waitFor();
  await a.getByRole('button',{name:'Update 2 matched company profiles'}).waitFor();
@@ -34,9 +39,11 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await nav(a,'Focus Mode');
  await a.getByText('WHAT THIS COMPANY DOES',{exact:true}).waitFor();
  await a.locator('.company-identity-description').first().waitFor();
+ await summary.getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
  await nav(a,'Prospects');
  await a.getByText('Fictional Business Recruiter Ltd',{exact:true}).first().click();
  await a.getByRole('dialog',{name:'Prospect details'}).getByText(recruiter[4],{exact:true}).waitFor();
+ await a.getByRole('dialog',{name:'Prospect details'}).getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
  await a.getByRole('dialog',{name:'Prospect details'}).getByRole('button',{name:'Close',exact:true}).click();
  await nav(a,'Settings');await upload();await a.getByRole('button',{name:'Discard CSV'}).waitFor();
  assert.equal(await a.getByRole('button',{name:/^Update [0-9]+ matched company profiles$/}).count(),1);
