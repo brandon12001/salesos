@@ -1,7 +1,7 @@
 import type {Lead,State} from '../types';
 import {parseCSV} from './importer';
 import {core} from './core';
-import {appendResearch,countrySections,mergeCountryFinding,mergeCountryNames} from './countryEvidence';
+import {appendResearch,countrySections,mergeCountryFinding,mergeCountryNames,recordedCountries} from './countryEvidence';
 
 // Strictly company-level enrichment: never creates contacts, tasks or CRM/FX facts.
 // All data comes from an explicitly selected local CSV. No external service receives it.
@@ -84,7 +84,7 @@ function planCountryResearch(s:State,rows:string[][],heads:string[],nameIndex:nu
   let countries=lead.countriesMentioned||'', evidence=lead.internationalActivityEvidence||'', sources=lead.descriptionSources||'', issue='';
   for(const row of group){
    const get=(column:number)=>(row[column]||'').trim();
-   if(!get(i.countries))continue;
+   if(!recordedCountries(get(i.countries)))continue;
    const number=get(i.number),url=get(i.domain);
    const match=matchExistingCompany(s,{name:company,number,domain:url});
    if(!('lead' in match)||match.lead.id!==lead.id||(url&&(!domain(url)||(lead.companyDomain&&domain(lead.companyDomain)!==domain(url))))){
