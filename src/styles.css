@@ -92,6 +92,7 @@
 .company-identity-fx strong { color: #e3eef8; }
 .company-identity-evidence { margin-top: 7px; font-size: 12px; color: #a9c1d8; }
 .company-identity-evidence summary { cursor: pointer; }
+.country-finding + .country-finding { border-top: 1px solid #38516d; margin-top: 8px; }
 .company-identity-evidence p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .company-identity-editor { margin: 8px 0; }
 .company-identity-editor textarea { width: 100%; max-width: 100%; box-sizing: border-box; }

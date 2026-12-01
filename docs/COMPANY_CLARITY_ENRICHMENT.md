@@ -15,7 +15,13 @@ The updated Business Clarity CSV (one row per contact) is uploaded in the browse
 
 ## Scope and safeguards
 
-- Import requires Company Name, Business Description and Standardised Industry. Registration number and domain may help identify the correct company.
+The same upload accepts reviewed country research with the columns `Company`, `countriesMentioned`, `relationship_type`, `evidence_entity`, `evidence_strength`, `review_date`, `internationalActivityEvidence` and `researchSources`. Optional columns include `activity_date` and `commercial_hypothesis`. Separate country names with semicolons. Use separate rows when countries have different relationships or refer to different entities. Company number and domain, when provided, refer to the target prospect.
+
+Use a source that supports the specific relationship. An announcement supports a plan, an advertised assignment identifies a recruitment market, and a parent or supplier can have an overseas footprint while the UK prospect’s transactions remain unknown. Name the evidence subject and describe any uncertainty about the operating legal entity. Record the review date separately from the activity date. Keep estimates and discovery questions in the hypothesis. Accounts, currency, payment volumes, ownership and sales status cannot be imported through this route.
+
+The country import adds names, source references and labelled findings to the existing research fields. A later Business Clarity upload preserves these findings. Both Focus Mode and prospect details show the finding’s source and attribution under **Country evidence**.
+
+- Business Clarity files require Company Name, Business Description and Standardised Industry. Registration number and domain may help identify the correct company.
 - Match an existing record by unique registration number or uniquely matching company name. Registration/name conflicts, ambiguous matches or mismatching domains without a registration match are flagged and skipped. Domains are **never** standalone merge keys.
 - Repeated CSV contact rows are grouped into one company update. Conflicting company-level data on repeated rows is rejected for that company.
 - Never create leads or contacts, change Salesforce clearance/holds, CRM dates, numbers/emails, tasks, call logs, XP, opt-outs, Buyer Readiness, pipeline stages, opportunity scores, research dates or confirmed FX flows.
