@@ -54,10 +54,20 @@ export function conversationView(index:ConversationIndex,l:Lead,contactId?:strin
 // Display existing generic call tasks from recorded outcomes, not sequence stage.
 // Preserve stored titles/history, custom buyer objectives, repairs and promises.
 const genericCalls=new Set(['promised follow-up','first discovery call','follow-up call','second call - try a different time','final call in this sequence','retry contact - vary call time','try a different calling time','call the finance decision-maker']);
-export function callTaskTitle(task:Task,view:ConversationView|undefined,preferred=task.title):string{
- if(task.status!=='pending'||!['call','callback'].includes(task.type)||!view)return preferred;
- const key=preferred.split(/\s+·\s+/)[0].trim().toLowerCase().replace(/[—–]/g,'-');
+const recordedOutcomes:Record<string,string>={no_answer:'No answer',connected:'Meaningful conversation',positive_response:'Positive response — interested',callback:'Callback requested',meeting_booked:'Meeting booked',answered_no_conversation:'Answered — No Conversation',gatekeeper:'Gatekeeper',wrong_person:'Wrong person / not responsible',bad_number:'Bad or invalid number',left_company:'Contact left company',negative_nurture:'Negative nurture',disqualified:'Disqualified',closed_lost:'Closed lost',optout:'Take Me Off the List'};
+export function callTaskTitle(task:Task,view:ConversationView|undefined,preferred=task.title,recorded?:Activity):string{
+ if(!['call','callback'].includes(task.type))return preferred;
+ const key=preferred.split(/\s*·\s*/)[0].trim().toLowerCase().replace(/[‐‑‒—–−]/g,'-');
  if(!genericCalls.has(key))return preferred;
+ if(task.status!=='pending'){
+  if(task.status==='completed'){
+   if(recorded?.type!=='Call'||recorded.taskId!==task.id||recorded.leadId!==task.leadId)return 'Completed call task';
+   const label=task.type==='callback'?'Recorded callback':'Recorded call',outcome=recorded.callOutcome?.trim()?recordedOutcomes[recorded.callOutcome.trim()]||'':recorded.outcome.trim();
+   return label+(outcome?' — '+outcome:'');
+  }
+  return task.status==='cancelled'?'Cancelled call task':'Viewed call task';
+ }
+ if(!view)return 'Call attempt';
  if(task.isCommitment||task.type==='callback')return 'Promised callback';
  if(view.summary.kind==='spoken')return 'Continue conversation';
  if(view.summary.kind==='unattributed')return 'Call — previous contact unclear';

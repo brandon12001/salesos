@@ -1,4 +1,12 @@
-# Current update — 30 November 2026: truthful call titles
+# Current update — 1 December 2026: completed call review titles
+
+PR #46 is released at `b2bfd26928b5d7b9d5dfa8eb534aeb9307d6c338`, READY `dpl_DSmM2vbfZLp7RwcbnU9vfeNVnaK1`, with the expected canonical asset. The user still sees generic “Follow-up call” on a contact with unanswered attempts. A narrow read of their supplied example found only two No Answer outcomes; the viewed retry is now completed. The previous formatter deliberately returned saved titles for all non-pending tasks, so visiting completed work reintroduced the misleading wording. No production record was modified during diagnosis.
+
+Branch `fix/review-call-labels`, worktree `/workspace/salesos-call-review-labels`: format generic completed calls from their own recorded outcome (e.g. Recorded call — No answer), including recent navigation and activity-history visits. A later conversation cannot change an earlier call's outcome; missing evidence gets a neutral completed-task label. Preserve custom objectives, all stored tasks/activity/notes, callbacks and pending first/retry/continuation rules. No migration, production data update, eligibility or engine change. Fictional regressions cover real No Answer logging followed by history/recent navigation and reload, plus exact stored-state preservation. Run install/build/all suites/full browser and final-head CI, then release automatically under standing authorisation and verify exact production tree/commit/alias/assets. Prior immutable deployment and recoverable Git bundle are retained privately.
+
+---
+
+# Previous update — 30 November 2026: truthful call titles
 
 PR #45 is released at `8889d0be90c9921777cc0e43c1127832825631af`, production READY `dpl_7RWx7TRYtbRmn5b2rKjT3cpnD7qe`; canonical alias, served core exclusion rule and frontend guidance verified. Build, all 33 suites and full local/GitHub fictional browser checks passed. Unknown FX is callable; explicit Small Business/below-FX/holds remain filtered with existing warm/promise exceptions. No production data writes, migration or draft assessments were applied. Historical whitelist instructions below remain superseded by the user's correction in AGENTS.md.
 
