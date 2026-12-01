@@ -76,7 +76,7 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  assert.equal(await summary.getByRole('link',{name:'example.invalid'}).getAttribute('href'),'https://example.invalid/plan');
  const finalState=await state(a);assert.deepEqual(finalState.activities,updated.activities);assert.deepEqual(finalState.tasks,updated.tasks);
  const batch=core.newState();
- for(let i=1;i<=22;i++){const lead=core.createLead(batch,{company:'Example Research '+String(i).padStart(2,'0')});lead.leadPool='reserve'}
+ for(let i=1;i<=22;i++)core.createLead(batch,{company:'Example Research '+String(i).padStart(2,'0'),leadPool:'reserve'});
  await restore(a,batch);await nav(a,'Settings');
  await a.getByRole('button',{name:'Missing countries',exact:true}).click();
  await research.getByRole('combobox',{name:'Companies to copy'}).selectOption({label:'Companies 21–22'});

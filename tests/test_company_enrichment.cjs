@@ -8,10 +8,10 @@ const {planCompanyEnrichment,applyCompanyEnrichment,descriptionStamp,saveManualB
 const {industryForLead}=require(path.join(dir,'lib/industryFocus.js'));
 const {importLusha,parseCSV}=require(path.join(dir,'lib/importer.js'));
 const {missingCountryList,countryResearchPrompt}=require(path.join(dir,'lib/countryResearchList.js'));
-function state(){
+function state(machinePool='active'){
  const s=core.newState();
  const recruit=core.createLead(s,{company:'Fictional Penta Recruitment Ltd',sector:'International recruitment',companyNumber:'00001234',companyDomain:'fictional-penta.example',contact:'Alex Example',mobile:'07700900121',email:'alex@example.invalid',opportunityScore:92,researchDate:'2026-11-15',researchRationale:'Original detailed recruiter research',researchSources:'Original source',crmClearance:'cleared',crmCheckedAt:core.today(),callObjective:'Original call objective',readiness:3,readinessEvidence:'Test buyer confirmed a need'});
- const machine=core.createLead(s,{company:'Fictional Doyle Machinery Ltd',sector:'Machinery',companyNumber:'00008765',companyDomain:'fictional-machines.example',contact:'Morgan Example',mobile:'07700900122',crmClearance:'hold',crmNote:'Colleague owns the company',opportunityScore:66,researchRationale:'Old machinery note'});
+ const machine=core.createLead(s,{company:'Fictional Doyle Machinery Ltd',leadPool:machinePool,sector:'Machinery',companyNumber:'00008765',companyDomain:'fictional-machines.example',contact:'Morgan Example',mobile:'07700900122',crmClearance:'hold',crmNote:'Colleague owns the company',opportunityScore:66,researchRationale:'Old machinery note'});
  core.addTask(s,recruit,'callback','Promise to buyer',core.today(),{isCommitment:true,contactId:recruit.contacts[0].id});
  core.log(s,recruit,'Call','Meaningful conversation','Test only',7);
  return {s,recruit,machine};
@@ -22,11 +22,10 @@ const machinery=['Fictional Doyle Machinery Ltd','00008765','fictional-machines.
 const newOne=['Fictional Unknown GmbH','','new.example','New Example','Sells industrial equipment to factories.','Machinery & Equipment Distribution','Germany','','','No verified FX activity','Unverified','','','','','','',''];
 function csvRow(row){return row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')}
 {
- const {s,recruit,machine}=state();
+ const {s,recruit,machine}=state('reserve');
  recruit.company='Fictional "Staffing", Ltd';
  recruit.companyDomain='https://fictional-penta.example/private?session=test-only';
  recruit.countriesMentioned=' No countries mentioned ';
- machine.leadPool='reserve';
  delete machine.countriesMentioned;
  const known=core.createLead(s,{company:'Fictional Known Ltd'});known.countriesMentioned='India';
  const suppressed=core.createLead(s,{company:'Fictional Suppressed Ltd'});
@@ -40,7 +39,7 @@ function csvRow(row){return row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').joi
  for(const privateValue of ['Alex Example','07700900121','alex@example.invalid',recruit.id,'Original buyer question','session=test-only','Fictional Known Ltd',suppressed.company])assert.ok(!prompt.includes(privateValue));
  assert.equal(JSON.stringify(s),snapshot,'opening and copying must be read-only');
  const header=prompt.split('\n').find(line=>line.startsWith('Company,Company Number,Company Domain,countriesMentioned,'));
- const finding=[recruit.company,'00001234','fictional-penta.example','Spain','Customer market',recruit.company,'Company announcement','2026-12-01','Opened a Spanish office.','https://fictional-penta.example/news','2025-06','Who pays the office?'];
+ const finding=[recruit.company,'00001234','fictional-penta.example','Spain','Overseas office',recruit.company,'Company announcement','2026-12-01','Opened a Spanish office.','https://fictional-penta.example/news','2025-06','Who pays the office?'];
  const unknown=[machine.company,'00008765','fictional-machines.example','No countries mentioned'];
  const result=[header,csvRow(finding),csvRow(unknown)].join('\n');
  const plan=planCompanyEnrichment(s,result);
