@@ -15,6 +15,16 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  const summary=a.getByRole('region',{name:'Company business summary'});
  await summary.getByText('Countries mentioned: No countries mentioned',{exact:true}).waitFor();
  assert.equal((await state(a)).leads[0].countriesMentioned,'','viewing an empty country field must leave it empty');
+ await summary.getByRole('button',{name:'Open research list'}).click();
+ const research=a.getByRole('dialog',{name:'Missing countries',exact:true});
+ await research.getByRole('cell',{name:mach.company,exact:true}).waitFor();
+ await research.getByRole('button',{name:'Copy for ChatGPT'}).click();
+ await research.getByRole('status').filter({hasText:'Copied 2 companies and the research instructions.'}).waitFor();
+ const prompt=await a.evaluate(()=>navigator.clipboard.readText());
+ assert.ok(prompt.includes('"Fictional Business Recruiter Ltd","00004561","business-recruiter.example"'));
+ assert.ok(!prompt.includes('Fictional Finance Director'));
+ await a.keyboard.press('n');await research.getByRole('button',{name:'Close research list'}).click();
+ assert.deepEqual((await state(a)).activities,before.activities,'research and hotkeys inside the list must not log outreach');
  await nav(a,'Settings');
  const upload=async()=>{await a.getByLabel('Company clarity CSV').setInputFiles({name:'business-clarity-fictional.csv',mimeType:'text/csv',buffer:Buffer.from(csv)})};
  await upload();await a.getByText('Enrichment preview — nothing saved yet',{exact:true}).waitFor();
@@ -41,6 +51,10 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await a.locator('.company-identity-description').first().waitFor();
  await summary.getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
  await nav(a,'Prospects');
+ await a.getByRole('button',{name:'Missing countries',exact:true}).click();
+ await research.getByText('No companies need country research.').waitFor();
+ assert.equal(await research.getByRole('button',{name:'Copy for ChatGPT'}).count(),0);
+ await a.keyboard.press('Escape');await research.waitFor({state:'hidden'});
  await a.getByText('Fictional Business Recruiter Ltd',{exact:true}).first().click();
  await a.getByRole('dialog',{name:'Prospect details'}).getByText(recruiter[4],{exact:true}).waitFor();
  await a.getByRole('dialog',{name:'Prospect details'}).getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
@@ -61,5 +75,21 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  for(const label of ['Evidence entity: Fictional Parent plc','Evidence strength: Direct company announcement','Reviewed: 2026-11-01','Source finding: The parent announced a French office.','Commercial hypothesis: Ask who will fund the office.'])await summary.getByText(label,{exact:true}).waitFor();
  assert.equal(await summary.getByRole('link',{name:'example.invalid'}).getAttribute('href'),'https://example.invalid/plan');
  const finalState=await state(a);assert.deepEqual(finalState.activities,updated.activities);assert.deepEqual(finalState.tasks,updated.tasks);
+ const batch=core.newState();
+ for(let i=1;i<=22;i++)core.createLead(batch,{company:'Example Research '+String(i).padStart(2,'0'),leadPool:'reserve'});
+ await restore(a,batch);await nav(a,'Settings');
+ await a.getByRole('button',{name:'Missing countries',exact:true}).click();
+ await research.getByRole('combobox',{name:'Companies to copy'}).selectOption({label:'Companies 21–22'});
+ assert.equal(await research.locator('tbody tr').count(),2);
+ await a.evaluate(()=>Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:async()=>{throw Error('Test clipboard blocked')}}));
+ try{
+  await research.getByRole('button',{name:'Copy for ChatGPT'}).click();
+  const fallback=research.getByRole('textbox',{name:'Research prompt to copy'});
+  await fallback.waitFor();const batchPrompt=await fallback.inputValue();
+  assert.ok(batchPrompt.includes('Example Research 22')&&!batchPrompt.includes('Example Research 20'));
+  assert.ok(await fallback.evaluate(el=>el.selectionStart===0&&el.selectionEnd===el.value.length));
+ }finally{await a.evaluate(()=>delete navigator.clipboard.writeText)}
+ await research.getByRole('button',{name:'Close research list'}).click();
+ console.log('PASS: missing-country list, clipboard, batches, manual fallback, import removal and safe Focus shortcuts');
  console.log('PASS: browser company-clarity preview, safe enrichment, no Salesforce changes, visible Focus one-liner and unchanged activity');
 };

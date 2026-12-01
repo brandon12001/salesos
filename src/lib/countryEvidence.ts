@@ -3,21 +3,28 @@ const heading = 'Country research · ';
 const legacyHeading = 'Country evidence — supplied review ';
 const clean = (text: string) => text.trim().replace(/\s+/g, ' ');
 
+export function recordedCountries(value?: string | null) {
+ const text = value?.trim() || '';
+ return /^(?:no countries mentioned\.?|not recorded|unknown|none|n\/a|[-–—])$/i.test(text) ? '' : text;
+}
+
 export function mergeCountryNames(existing: string, incoming: string) {
+ if (!recordedCountries(incoming)) return existing;
+ const base = recordedCountries(existing) ? existing : '';
  const aliases: Record<string,string> = {uk:'unitedkingdom',us:'unitedstates',usa:'unitedstates',unitedstatesofamerica:'unitedstates',uae:'unitedarabemirates'};
  const key = (name: string) => {
   const normalized = name.toLowerCase().replace(/[.\s]/g,'');
   return Object.hasOwn(aliases,normalized) ? aliases[normalized] : normalized;
  };
  const names = (value: string) => value.split(/[;\n]/).map(clean).filter(Boolean);
- const seen = new Set(names(existing).map(key));
+ const seen = new Set(names(base).map(key));
  const added = names(incoming).filter(name => {
   if (seen.has(key(name))) return false;
   seen.add(key(name));
   return true;
  });
  if (!added.length) return existing;
- return existing + (existing.trim() && !existing.trimEnd().endsWith(';') ? '; ' : existing.trim() ? ' ' : '') + added.join('; ');
+ return base + (base && !base.trimEnd().endsWith(';') ? '; ' : base ? ' ' : '') + added.join('; ');
 }
 
 export function appendResearch(existing: string, block: string) {

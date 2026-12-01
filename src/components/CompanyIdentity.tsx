@@ -3,8 +3,9 @@ import type {Lead,State} from '../types';
 import {callPreparation} from '../lib/callPreparation';
 import {descriptionStamp} from '../lib/companyEnrichment';
 import {industryForLead,industryLabel} from '../lib/industryFocus';
-import {countrySections,findingLines} from '../lib/countryEvidence';
+import {countrySections,findingLines,recordedCountries} from '../lib/countryEvidence';
 import {websiteUrl} from '../lib/companyResearch';
+import {CountryResearchList} from './CountryResearchList';
 
 function CountryEvidence({findings,sources}:{findings:string[];sources:string}){
  if(!findings.length)return null;
@@ -25,6 +26,7 @@ function CountryEvidence({findings,sources}:{findings:string[];sources:string}){
 export function CompanyIdentity({state,lead,onSave,showQuestion=true}:{showQuestion?:boolean;state:State;lead:Lead;onSave:(id:string,value:string,expected:string)=>string|void}){
  const prep=callPreparation(state,lead);
  const research=countrySections(lead.internationalActivityEvidence||'');
+ const countries=recordedCountries(lead.countriesMentioned);
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(lead.businessDescription||''),[error,setError]=useState('');
  const start=()=>{setDraft(lead.businessDescription||'');setError('');setEditing(true)};
  const save=()=>{const result=onSave(lead.id,draft,descriptionStamp(lead));if(result){setError(result);return}setEditing(false);setError('')};
@@ -35,7 +37,9 @@ export function CompanyIdentity({state,lead,onSave,showQuestion=true}:{showQuest
   <div className="company-identity-chips">
    <span><strong>Industry:</strong> {industryLabel(state,industryForLead(state,lead))}</span>
    {lead.standardisedIndustry&&<span><strong>Research category:</strong> {lead.standardisedIndustry}</span>}
-   <span><strong>Countries mentioned:</strong> {lead.countriesMentioned?.trim() || 'No countries mentioned'}</span>
+   <span className="country-research-entry"><span><strong>Countries mentioned:</strong> {countries||'No countries mentioned'}</span>
+    {!countries&&<CountryResearchList state={state} inline/>}
+   </span>
    {lead.currenciesConfirmed&&<span><strong>Currencies confirmed:</strong> {lead.currenciesConfirmed}</span>}
    {lead.potentialCurrencyPairs&&<span><strong>Potential pairs (unverified):</strong> {lead.potentialCurrencyPairs}</span>}
   </div>

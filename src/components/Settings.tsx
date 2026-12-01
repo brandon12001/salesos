@@ -1,4 +1,5 @@
 import {CallPreparationImport} from './CallPreparation';
+import {CountryResearchList} from './CountryResearchList';
 import type {CallPrepPlan} from '../lib/callPreparation';
 import {useEffect,useMemo,useState,type ChangeEvent,type ReactNode} from 'react';
 import type {State} from '../types';
@@ -31,7 +32,7 @@ export function Settings({onApplyCallPrep,cloudPanel,state,onRestore,onImport,on
  <section className="panel stack" aria-label="Company clarity enrichment">
  <div className="section-between"><h2>Update company descriptions & industries</h2><Badge tone="blue">Existing companies only</Badge></div>
  <p className="hint">Use a Business Clarity CSV to update company profiles, or a country research CSV to add sourced international relationships and commercial hypotheses.</p>
- <div className="button-row"><button className="btn secondary small" onClick={()=>download('SalesOS_backup_before_enrichment_'+core.today()+'.json',JSON.stringify(state,null,2))}><Icon name="file"/> Download safety backup</button></div>
+ <div className="button-row"><CountryResearchList state={state}/><button className="btn secondary small" onClick={()=>download('SalesOS_backup_before_enrichment_'+core.today()+'.json',JSON.stringify(state,null,2))}><Icon name="file"/> Download safety backup</button></div>
  <label className="upload-tile"><Icon name="upload" size={26}/><strong>{clarityFilename||'Choose company enrichment CSV'}</strong><span>Business Clarity or reviewed country research CSV</span><input type="file" accept=".csv,text/csv" aria-label="Company clarity CSV" onChange={e=>void readClarity(e)}/></label>
  {!clarityPreflight.plan?.countryOnly&&<><label className="check-row"><input type="checkbox" checked={replaceResearchCopy} onChange={e=>setReplaceResearchCopy(e.target.checked)}/> Also replace existing research rationale, call objective and hypothesis with the simplified CSV wording</label>
  <p className="hint">Optional: research rewriting changes existing research text, so leave this unchecked unless you want the new wording. Opportunity scores, FX discovery, research dates and CRM ownership always stay unchanged. Manually edited business descriptions are protected.</p></>}
