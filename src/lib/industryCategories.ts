@@ -45,9 +45,13 @@ export function inferredIndustry(sector:string):string{
  const value=normalized(sector||'');
  const preset=labelIds.get(value);
  if(preset)return preset;
- // These describe a software provider's product, not a staffing agency or publisher.
- if(/\b(?:recruitment|staffing|publishing) software\b/.test(value))return 'software';
- return sectors.find(s=>s.pattern.test(value))?.id||'unclassified';
+ // A named product can describe a supplier to a vertical rather than that vertical.
+ if(/\b(?:recruitment|staffing|publishing|travel|hospitality|food) software\b/.test(value))return 'software';
+ if(/\b(?:travel|aviation|marine) insurance\b/.test(value))return 'finance';
+ if(/\b(?:food|drink|medical|pharmaceutical) packaging\b/.test(value))return 'packaging';
+ const industry=sectors.find(s=>s.pattern.test(value));
+ if(industry)return industry.id;
+ return /\b(retail|education|charit(?:y|ies)|not for profit)\b/.test(value)?'other':'unclassified';
 }
 export function researchedIndustry(research:string,sector:string){
  const researched=inferredIndustry(research);

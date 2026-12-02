@@ -75,7 +75,9 @@ function lead(s,company,sector,more={}){const l=core.createLead(s,{company,secto
   ['','Staffing software','software'],['','Technology recruitment','recruitment'],['Manufacturing','Metal fabrication','manufacturing'],
   ['','Aircraft component manufacturing','aerospace'],['Marketing & Advertising','Technology clients','marketing'],
   ['Translation & Language Services','','languages'],['Wholesale & Distribution','Physical goods','wholesale'],
-  ['Other / Needs Classification','Physical goods','unclassified'],['','Unknown','unclassified']
+  ['Other / Needs Classification','Physical goods','unclassified'],['','Unknown','unclassified'],
+  ['','Travel software','software'],['Travel insurance','','finance'],['','Food packaging','packaging'],
+  ['','Education','other'],['','Charities','other']
  ];
  for(const [research,sector,expected] of inputs){
   l.standardisedIndustry=research;l.sector=sector;
