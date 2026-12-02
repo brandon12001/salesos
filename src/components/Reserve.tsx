@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import type {Lead,State} from '../types';
 import {core} from '../lib/core';
+import {leadSource} from '../lib/leadSources';
 import {reserveAvailability} from '../lib/reserveAvailability';
 import {industryFocusConfig,industryOptions,industryForLead,industryLabel,industrySupply} from '../lib/industryFocus';
 import {Badge,Empty,Icon,day} from './UI';
@@ -80,7 +81,7 @@ export function LeadReserve({state,onActivate,onSettings,onImport,onReviewCRM,on
           const old=l.researchDate&&core.daysBetween(core.today(),l.researchDate)>=30;
           const due=reviewDue<=core.today();
           return <tr key={l.id}>
-            <td><strong>{l.company}</strong><small>{l.sector||'Sector not recorded'} {l.companyNumber?' · CH '+l.companyNumber:''}</small><small>{l.researchRationale||'Research and scoring still required'}</small>{l.researchSources&&<small>Evidence: {l.researchSources}</small>}</td>
+            <td><strong>{l.company}</strong>{leadSource(state,l)&&<small><Badge tone="blue">{leadSource(state,l)}</Badge></small>}<small>{l.sector||'Sector not recorded'} {l.companyNumber?' · CH '+l.companyNumber:''}</small><small>{l.researchRationale||'Research and scoring still required'}</small>{l.researchSources&&<small>Evidence: {l.researchSources}</small>}</td>
             <td><Badge tone={l.opportunityScore===null?'muted':l.opportunityScore>=80?'green':l.opportunityScore>=60?'blue':'amber'}>{l.opportunityScore===null?'Unscored':l.opportunityScore+'/100'}</Badge></td>
             <td>{l.researchDate?day(l.researchDate):'Not researched'}<small>{l.researchConfidence||'Confidence not stated'}</small>{old&&<Badge tone="amber">Refresh research</Badge>}</td>
             <td>{day(reviewDue)} {due&&<Badge tone="amber">Review due</Badge>}</td>

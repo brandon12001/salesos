@@ -14,6 +14,27 @@ try{
   const core=require(path.join(__dirname,'core.cjs'));
   global.window={SalesCore:core};
   const {importLusha}=require(path.join(tmp,'lib','importer.js'));
+  const {setLeadSource,leadSource,sourceResults,SIC_SEARCH_SOURCE}=require(path.join(tmp,'lib','leadSources.js'));
+  const tagged=core.newState();
+  importLusha(tagged,'Company,Lead Source,Full Name,Mobile Phone\nFiction One,'+SIC_SEARCH_SOURCE+',Test One,07700900123\nFiction One,,'+ 'Test Two,07700900124\nFiction Two,Referral,Test Three,07700900125');
+  const [one,two]=tagged.leads;
+  const unknown=core.createLead(tagged,{company:'Fiction Three'});
+  importLusha(tagged,'Company,Lead Source\nFiction One,Another channel');
+  assert.equal(leadSource(tagged,one),SIC_SEARCH_SOURCE,'duplicate imports preserve discovery source');
+  assert.equal(leadSource(core.normalize(JSON.parse(JSON.stringify(tagged))),one),SIC_SEARCH_SOURCE);
+  assert.throws(()=>setLeadSource(tagged,one,'Referral',''),/changed/);
+  setLeadSource(tagged,two,'  REFERRAL  ','Referral');
+  assert.equal(leadSource(tagged,two),'Referral');
+  tagged.meta.commercialSuitability={version:1,records:{[one.id]:{classification:'likely'}},events:[]};
+  const now=new Date(),at=now.toISOString();
+  function call(lead,outcome,callOutcome){tagged.activities.push({id:core.uid(),type:'Call',leadId:lead.id,at,outcome,callOutcome,notes:'',xp:0})}
+  call(one,'No answer','no_answer');call(one,'Meaningful conversation','connected');call(one,'Meeting booked','meeting_booked');
+  call(two,'Answered — No Conversation','answered_no_conversation');one.reachedStages.push('Meeting Booked','First Trade');
+  const rows=sourceResults(tagged,now);
+  assert.deepEqual(rows.find(r=>r.source===SIC_SEARCH_SOURCE),{source:SIC_SEARCH_SOURCE,companies:1,fit:1,called:1,spoke:1,meetings:1,trades:1});
+  assert.equal(rows.find(r=>r.source==='Referral').spoke,0);
+  assert.equal(rows.find(r=>!r.source).companies,1);
+  assert.equal(leadSource(tagged,unknown),'');
   // Match the user's enriched export headers using only fictional contacts.
   // The explicit Mobile Phone column supplies telephone compatibility; source
   // ownership labels and hypotheses never establish CRM clearance or FX facts.
