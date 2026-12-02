@@ -6,7 +6,7 @@ import {prepareEmailBatch,exportEmailBatch,confirmEmailBatch} from './lib/emailM
 import {Opportunities} from './components/Opportunities';
 import {saveOpportunity,captureCallOpportunity} from './lib/opportunities';
 import {saveCommercialSuitability} from './lib/commercialSuitability';
-import {activateBestReserve} from './lib/bestReserve';
+import {activateBestReserve,type BestReserveCall} from './lib/bestReserve';
 import {recordQueueEvidence,selectedQueue,setWorkQueue} from './lib/workQueues';
 import {replenishCallSupply,restrictedRoutineEmail,setColdCallMode} from './lib/kpiFirst';
 import {importPhoneLog,type PhoneCallRow,type ImportSelection} from './lib/callLogImport';
@@ -99,11 +99,16 @@ function Workspace({user}:{user?:User}){
   const plan=activeCallSupplyPlan(current,new Date());if(!plan.add.length&&!plan.stale.length)return;
   try{commit(s=>replenishActiveCallSupply(s,new Date()),{replenish:false})}catch(error){message((error as Error).message)}
  },[state,engine,syncStatus,supplyDay,commit,message]);
- const onActivateBestReserve=(id:string)=>{
+ const onActivateBestReserve=(preview:BestReserveCall,startCall=false)=>{
   try{
-   const name=commit(s=>activateBestReserve(s,id,new Date()),{replenish:false});
-   currentRecommended();
-   message(name+' is active in Focus Mode.');
+   const next=commit(s=>activateBestReserve(s,preview,new Date(),startCall),{replenish:false});
+   if(startCall){
+    showTask(next.task);
+    void copy(next.phone);
+   }else{
+    currentRecommended();
+    message(next.company+' is active in Focus Mode.');
+   }
   }catch(e){message((e as Error).message)}
  };
  const onSaveDescription=(id:string,value:string,expected:string):string|void=>{try{commit(s=>saveManualBusinessDescription(s,id,value,expected),{replenish:false});message('Business description saved. Check cloud sync before closing the browser.')}catch(e){return (e as Error).message}};

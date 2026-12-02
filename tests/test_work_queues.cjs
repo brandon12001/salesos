@@ -57,7 +57,7 @@ try{
  assert.match(q.commercialPurpose(engine,eo,engine.tasks.find(t=>t.leadId===eo.id),now).objective,/next step the buyer/);assert.equal(q.commercialPurpose(engine,eo,promise,now),null);
  console.log('PASS: compatible metadata/JSON, independent seven stages/eight readiness, Intelligence and Power Hour share queue precedence/filtering and honest due-action/commitment counts');
 
- const {bestReserveCandidates,activateBestReserve}=require(path.join(dir,'lib/bestReserve.js'));
+ const {bestReserveSupply,activateBestReserve}=require(path.join(dir,'lib/bestReserve.js'));
  const {commercialStamp,saveCommercialSuitability}=require(path.join(dir,'lib/commercialSuitability.js'));
  function assessment(state,company,extra={}){
   saveCommercialSuitability(state,company.id,{classification:'likely',basis:'cross_border_operations',annualFxGBP:'',
@@ -98,13 +98,24 @@ try{
  const suppressed=reserved('Fictional suppressed route',99);suppressed.contacts[0].optedOut=true;
  const low=reserved('Fictional below score',30);assert.ok(low);
  bank.meta.industryFocus={enabled:true,category:'machinery',customCategories:[]};
- const unchanged=clone(bank);
- assert.deepEqual(clone(bestReserveCandidates(bank,now).map(l=>l.id)),[first.id,second.id]);
+ const unchanged=clone(bank),supply=bestReserveSupply(bank,now),preview=supply.calls[0];
+ assert.deepEqual(clone(supply.calls.map(c=>c.lead.id)),[first.id,second.id]);
+ assert.equal(supply.total,3);assert.equal(supply.byIndustry.get('recruitment'),1);
+ assert.equal(preview.contact.id,first.contacts[0].id);
+ assert.equal(preview.phone,core.phoneDial(first.contacts[0].methods.find(m=>m.id===preview.methodId).value));
  assert.deepEqual(clone(bank),unchanged,'preview and scoring never activate a company');
- const custom=clone(bank);custom.sequence=[{type:'email',title:'Email first',delay:0}];assert.equal(bestReserveCandidates(custom,now).length,0);
- const stale=clone(bank);stale.leads.find(l=>l.id===first.id).crmClearance='hold';assert.throws(()=>activateBestReserve(stale,first.id,now),/changed/);
- assert.equal(activateBestReserve(bank,first.id,now),first.company);assert.throws(()=>activateBestReserve(bank,first.id,now),/changed/);
- assert.deepEqual(clone(bestReserveCandidates(bank,now).map(l=>l.id)),[second.id]);
+ const custom=clone(bank);custom.sequence=[{type:'email',title:'Email first',delay:0}];assert.equal(bestReserveSupply(custom,now).total,0);
+ const stale=clone(bank);stale.leads.find(l=>l.id===first.id).crmClearance='hold';assert.throws(()=>activateBestReserve(stale,preview,now,true),/changed/);
+ const changedRoute=clone(bank);changedRoute.leads.find(l=>l.id===first.id).contacts[0].methods.find(m=>m.id===preview.methodId).value='07700900678';
+ assert.throws(()=>activateBestReserve(changedRoute,preview,now,true),/changed/);
+ assert.equal(changedRoute.leads.find(l=>l.id===first.id).leadPool,'reserve');
+ const committed=clone(bank),active=lead(committed,'Fictional Callback Ltd');core.scheduleCallback(committed,active,date,'09:00','Existing promise',active.contacts[0].id);
+ assert.throws(()=>activateBestReserve(committed,preview,now,true),/promised action/);
+ const started=activateBestReserve(bank,preview,now,true);
+ assert.equal(started.company,first.company);assert.equal(started.phone,preview.phone);
+ assert.ok(bank.tasks.includes(started.task));assert.equal(started.task.contactId,preview.contact.id);
+ assert.throws(()=>activateBestReserve(bank,preview,now,true),/changed/);
+ assert.deepEqual(clone(bestReserveSupply(bank,now).calls.map(c=>c.lead.id)),[second.id]);
  assert.equal(q.legacyWorkTasks(bank,now)[0].leadId,first.id);
  assert.equal(bank.activities.filter(a=>a.type==='Call').length,0);assert.equal(bank.settings.reserveAutoActivate,0);
  console.log('PASS: Best leads ranks evidenced interest, qualified FX, reviewed annual FX and Gold across engines; explicit scoped activation rechecks the actual first call');

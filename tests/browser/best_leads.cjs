@@ -28,16 +28,47 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await a.reload();await saved(a);await who.getByText(fit.company).waitFor();
  assert.equal(await button.getAttribute('aria-pressed'),'true');
  await a.getByRole('button',{name:/^No answer/}).click();await saved(a);
- await a.getByText('No best-lead calls due',{exact:true}).waitFor();
- await a.getByRole('button',{name:'Activate '+bank.company,exact:true}).click();await saved(a);
+ const readyCard=a.getByRole('article',{name:'Ready first call'});
+ await readyCard.getByRole('heading',{name:'Call '+bank.company,exact:true}).waitFor();
+ assert.equal(await a.getByText('No best-lead calls due',{exact:true}).count(),0);
+ assert.equal((await state(a)).leads.find(l=>l.id===bank.id).leadPool,'reserve');
+ await readyCard.getByRole('button',{name:'Start call & copy number'}).click();await saved(a);
  await who.getByText(bank.company).waitFor();
  const activated=await state(a);
+ const copied=await a.evaluate(()=>navigator.clipboard.readText());
+ assert.equal(copied,core.phoneDial('07700900172'));
  assert.equal(activated.leads.find(l=>l.id===bank.id).leadPool,'active');
  assert.equal(activated.leads.find(l=>l.id===inactive.id).leadPool,'reserve');
  assert.equal(activated.activities.filter(x=>x.type==='Call').length,1);
  assert.equal(activated.tasks.filter(t=>t.leadId===bank.id&&t.status==='pending'&&t.type==='call').length,1);
  await a.getByRole('button',{name:'Recommended',exact:true}).click();await saved(a);
  assert.equal(await button.getAttribute('aria-pressed'),'false');
+
+ // A saved Recruitment filter can have no due call, while several companies
+ // across the workspace are ready. Never change industry or activate on view.
+ const scoped=JSON.parse(JSON.stringify(s)),recruit=scoped.leads.find(l=>l.id===bank.id);
+ recruit.sector='International staffing';scoped.leads.find(l=>l.id===fit.id).contacts[0].optedOut=true;
+ const importer=core.createLead(scoped,{company:'Fictional Global Imports',contact:'Example CFO',title:'CFO',
+  mobile:'07700900178',sector:'Industrial machinery',researchDate:today,researchRationale:'Fictional imports',
+  opportunityScore:96,leadPool:'reserve',crmCheckedAt:today,crmClearance:'cleared'});
+ scoped.meta.commercialSuitability.records[importer.id]=assessment;
+ scoped.meta.industryFocus={enabled:true,category:'recruitment',customCategories:[]};
+ await restore(a,scoped);await nav(a,'Focus Mode');
+ assert.match(await button.innerText(),/1 ready/);
+ await button.click();await saved(a);
+ await readyCard.getByRole('heading',{name:'Call '+recruit.company}).waitFor();
+ const picker=a.getByLabel('Focus industry');
+ assert.equal(await picker.inputValue(),'recruitment');
+ assert.match(await picker.locator('option[value=machinery]').innerText(),/1 ready in Reserve/);
+ assert.match(await picker.locator('option[value=all]').innerText(),/2 ready in Reserve/);
+ await picker.selectOption('travel');await saved(a);
+ await a.getByText('2 first calls are ready in other industries.',{exact:true}).waitFor();
+ assert.equal(await readyCard.count(),0);
+ await a.getByRole('button',{name:'Show all industries (2 ready in Reserve)',exact:true}).click();await saved(a);
+ await readyCard.getByRole('heading',{name:'Call '+importer.company}).waitFor();
+ assert.equal(await picker.inputValue(),'all');
+ assert.deepEqual((await state(a)).tasks,scoped.tasks);
+ assert.equal((await state(a)).leads.find(l=>l.id===recruit.id).leadPool,'reserve');
 
  // All sources share the filter. Individual promises survive every selection.
  const promise=core.scheduleCallback(s,ordinary,today,'00:00','Fictional promised return call',ordinary.contacts[0].id);
