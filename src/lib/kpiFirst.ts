@@ -2,6 +2,7 @@ import type {State,Task} from '../types';
 import {core} from './core';
 import {channel,taskRestriction} from './intelligence/eligibility';
 import {isDue,protectedTask} from './intelligence/evidence';
+import {filteredIndustryTasks,industryFocusConfig,industryForLead} from './industryFocus';
 import {minuteKpi} from './callLogImport';
 
 export const DAILY_KPI_MINUTES_TARGET=100;
@@ -27,12 +28,13 @@ export function restrictedRoutineEmail(s:State,t:Task,now:Date){
  return t.type==='email'&&!protectedTask(t)&&callKpi(s,now).active;
 }
 export function callableDueTasks(s:State,now:Date){
- return s.tasks.filter(t=>['call','callback'].includes(t.type)&&isDue(t,now)&&core.isEligibleTask(s,t)&&!taskRestriction(s,t,now,false,s.settings.intelligenceMode===1));
+ return filteredIndustryTasks(s,s.tasks.filter(t=>['call','callback'].includes(t.type)&&isDue(t,now))).filter(t=>core.isEligibleTask(s,t)&&!taskRestriction(s,t,now,false,s.settings.intelligenceMode===1));
 }
 export function reserveCallCandidates(s:State,now:Date,minimum=s.settings.reserveMinScore??60){
  if(!callKpi(s,now).active)return [];
+ const focus=industryFocusConfig(s);
  return (core.reserveRank(s) as import('../types').Lead[]).filter(l=>
-  !core.reserveEligibility(s,l,minimum)&&core.commercialAutoEligible(s,l)&&!!channel(s,l,'call'));
+  (!focus.enabled||industryForLead(s,l)===focus.category)&&!core.reserveEligibility(s,l,minimum)&&core.commercialAutoEligible(s,l)&&!!channel(s,l,'call'));
 }
 export type CallRefill={activated:number;skipped:number;names:string[];available:number;remainingReserve:number};
 export function reserveActivationSlots(s:State){

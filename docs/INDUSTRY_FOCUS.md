@@ -1,30 +1,17 @@
-# Industry Focus — draft PR #8
+# Industry Focus
 
-Industry Focus is an **opt-in filter for discretionary daily prospecting**, not a different pipeline, a new scoring system, or an instruction to ignore the buyer. Its default is OFF, preserving existing task recommendations.
+Choose a sector from **Focus Mode → All industries** to start a calling session. Sectors with calls due in the current work queue appear first, with the number of eligible call tasks beside each. Other sectors in the workspace appear in a second group. Select **Cold call mode** for a calls-only session. Turn Industry Focus off to resume working across sectors. The switch remembers the last sector.
 
-## Use during the calling day
+Routine recommendations, Previous and Next stay in the selected sector. Due callbacks, meetings and explicit commitments from any sector still take priority. Completing the last available call leaves the sector selected. Change sectors yourself or open its Lead Reserve. A research question under the task heading is available for ordinary cold calls in named sectors. Use the prospect's own research and recorded objectives for the conversation.
 
-1. In Focus Mode turn on **Industry Focus** and select **Recruitment & Staffing**, **Industrial Machinery & Equipment**, **Manufacturing**, **Other Industries** or **Unclassified**.
-2. Combine it with **Cold call mode** if you only want calls. The selected industry is displayed in a banner and on the prospect card.
-3. **Promised callbacks, meetings and explicitly protected commitments remain due regardless of industry.** They are labelled when outside the chosen focus; the next discretionary task returns to the selected industry.
-4. Click **Industry Lead Reserve** to see that category's reserve prospects. Counters distinguish callable, eligible and research-needed prospects. Activate 5/10/25/50 only after an explicit click; 25/50 ask confirmation. This does **not** switch on automatic replenishment.
-5. To correct an industry, open the company in **Prospects**, then in its overview select a manual **Industry Focus category**. Clear the override to return to inference from the original Sector field. You can add a custom category in the same panel.
+## Where the classifications come from
 
-## Evidence and data rules
+SalesOS groups companies using the recorded research industry and original sector. A specific product or service can narrow a broad label such as wholesale or manufacturing. For example, seafood importing belongs to Food & Drink, and publishing software belongs to Software & IT Services. Healthcare recruiting belongs to Recruitment & Staffing. A vague entry such as “Physical goods” stays Unclassified unless another recorded industry field identifies the business.
 
-- Classification uses only **explicit keywords in the recorded sector**, not company names, account names, overseas offices, presumed FX opportunities or research scores.
-- Recruitment variants include staffing and executive search. Machinery covers explicitly named industrial/machine tools/plant equipment. Manufacturing covers manufacturing and fabrication. Unrecognised or ambiguous sector text remains Unclassified.
-- **Original sector text is never overwritten by a category correction.** The optional `industryCategory` field is preserved by legacy v3 normalisation, cloud workspace persistence and backups. Duplicate CSV merges do not reset it.
-- Filter preferences and custom categories live in optional `meta.industryFocus` rather than adding string values to numeric-only `settings`. Existing workspaces default to OFF.
-- Both legacy `core.due` selection and Intelligence v1 recommendations use the shared `industryAllowsTask` predicate. It is applied before selecting a recommended task, so displayed evidence, actions and target company match.
-- The filter never modifies, deletes, cancels, schedules or completes existing tasks. Historical review and manual browsing remain available. Industry does not change CRM ownership, suppression, readiness, acquisition stages or XP.
-- Reserve activation still invokes `core.reserveEligibility` with the configured minimum research score and manual Salesforce clearance check. Automatic replenishment remains separately opt-in and unchanged.
+The sector catalogue covers recruitment, machinery, manufacturing, travel, food and drink, wholesale, freight, electronics, healthcare, consumer goods, professional services and other lines of business. To see the portfolio, use the industry filter in **Prospects** or **Lead Reserve**. In a prospect's overview, **Industry Focus category** allows a manual correction or a custom category. Select **Automatic** to resume using the recorded sector evidence. An existing custom category with the same name as a new preset shares its list.
 
-## Tests and verification
+The workspace stores preferences in `meta.industryFocus` and manual choices in `lead.industryCategory`. Automatic grouping is calculated for display and calling. It requires no schema migration, lead edits or changes to sales history. The existing ownership, contact, suppression, scheduling and commercial eligibility checks also apply within each sector. Calling-session reserve refill uses the selected sector and the existing activation rules.
 
-- `npm run test:industry` includes default-off parity, recruitment/machinery/manufacturing/ambiguous grouping, manual overrides, v3 backup normalisation, both selectors, cold-call commitments, callable reserve supply and ownership holds.
-- `npm run test:browser` includes an Industry Focus case with cloud persistence, a change from Recruitment to Machinery, filter-scoped reserve activation, and a due cross-sector promise in Intelligence mode.
-- Full `npm test` and `npm run build` must pass in GitHub CI. The browser reliability workflow uses disposable fictional accounts and local services, not production Salesforce or prospect records.
-- After approval, manually smoke-test filter OFF, both industry presets, a due promise from another industry, classified and unclassified prospects, Save & Stay / Previous and Next, reserve activation, and a cross-device refresh.
+## Verification
 
-No feature-branch Vercel deployment, production workspace mutation or migration is authorised by this draft PR.
+`npm run test:industry` covers classification, legacy custom choices, due counts in both task engines, commercial queues, exhausted sectors, cross-sector promises and eligible reserve refill. `npm run test:browser` exercises the selector, task navigation, outcome logging, reload, prospect filtering and reserve activation with fictional workspaces.

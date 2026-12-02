@@ -68,7 +68,9 @@
 /* Industry Focus: always legible in dense, high-volume calling sessions. */
 .focus-toolbar { flex-wrap: wrap; row-gap: 8px; height: auto; min-height: 60px; padding-top: 10px; padding-bottom: 10px; flex-shrink: 0; }
 .industry-focus-select { color: inherit; background: #15253d; border: 1px solid #375071; border-radius: 8px; padding: 7px 9px; min-width: 155px; max-width: 250px; }
-.industry-focus-select:disabled { opacity: .5; }
+.industry-pitch { margin: 6px 0; color: #b8c9e4; font-size: 13px; }
+.industry-pitch summary { cursor: pointer; }
+.industry-pitch p { margin: 6px 0; }
 .industry-focus-banner { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 12px; margin-bottom: 10px; background: #172c46; border: 1px solid #385a75; border-radius: 10px; font-size: 13px; }
 .industry-focus-banner strong { color: #a9cefa; }
 .industry-focus-banner span { flex: 1; min-width: 180px; color: #abc4d7; }
