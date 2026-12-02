@@ -1,6 +1,7 @@
 import type {State,Lead,Task} from '../types';
 import {core} from './core';
-import {classifyWork,queueEvents,queueStamp,recordQueueEvidence} from './workQueues';
+import {opportunityEvidence,queueStamp,recordQueueEvidence} from './workQueues';
+export {opportunityEvidence} from './workQueues';
 import {contactAllowed,channel,leadRestriction,taskRestriction} from './intelligence/eligibility';
 import {dateAge,isDue,localDate,protectedTask,scheduledAt,validDate} from './intelligence/evidence';
 type Plan={nextStep:string;barrier:string;updatedAt:string};
@@ -13,19 +14,6 @@ export function opportunityPlan(s:State,id:string):Plan{
  const p=plans(s).records[id];if(p&&typeof p.nextStep==='string'&&typeof p.barrier==='string'&&typeof p.updatedAt==='string')return p;
  const l=s.leads.find(l=>l.id===id),milestone=l?.nextMilestone||'';
  return {nextStep:milestone&&!(core.NEXT_MILESTONES as string[]).includes(milestone)?milestone:'',barrier:l?.barrier||'',updatedAt:''};
-}
-export function opportunityEvidence(s:State,l:Lead,now:Date){
- const c=classifyWork(s,l,now);if(c.category==='opportunity')return {evidence:c.evidence,at:c.at,contactId:c.contactId};
- // Preserve historical interest when a contact later leaves/is suppressed. These
- // rows remain visible with restrictions; history never grants outreach clearance.
- const calls=s.activities.filter(a=>a.leadId===l.id&&a.type==='Call'&&['Meaningful conversation','Callback requested','Meeting booked'].includes(a.outcome)&&Number.isFinite(Date.parse(a.at))&&Date.parse(a.at)<=+now&&l.contacts.some(c=>c.id===a.contactId&&c.name.trim())).sort((a,b)=>b.at.localeCompare(a.at));
- const meeting=calls.find(a=>a.outcome==='Meeting booked');
- const milestone=s.activities.filter(a=>a.leadId===l.id&&a.type==='Pipeline'&&typeof a.newStage==='string'&&['Meeting Booked','Successful Meeting','Onboarding','Account Open','First Trade'].includes(a.newStage)&&typeof a.notes==='string'&&a.notes.trim()&&Number.isFinite(Date.parse(a.at))&&Date.parse(a.at)<=+now).sort((a,b)=>b.at.localeCompare(a.at))[0];
- const history=s.readinessHistory.find(h=>h.leadId===l.id&&h.to===l.readiness&&h.to>=3&&h.evidence===l.readinessEvidence&&h.at===l.readinessUpdatedAt&&h.evidence.trim()&&Number.isFinite(Date.parse(h.at))&&Date.parse(h.at)<=+now);
- const candidates=[...(milestone?[{evidence:milestone.notes,at:milestone.at,contactId:milestone.contactId||''}]:[]),...(meeting?[{evidence:meeting.notes||'Buyer agreed to a meeting (recorded call).',at:meeting.at,contactId:meeting.contactId||''}]:[]),...(history&&calls[0]?[{evidence:history.evidence,at:history.at,contactId:calls[0].contactId||''}]:[])].sort((a,b)=>b.at.localeCompare(a.at));
- const source=candidates[0],correction=queueEvents(s,l.id)[0];
- if(source&&(!correction||Date.parse(correction.at)<Date.parse(source.at)))return source;
- return null;
 }
 export function opportunityStamp(s:State,l:Lead){return JSON.stringify([queueStamp(s,l),opportunityPlan(s,l.id),l.barrier,l.nextMilestone,s.tasks.filter(t=>t.leadId===l.id&&t.status==='pending')]);}
 export function opportunityRows(s:State,now:Date){

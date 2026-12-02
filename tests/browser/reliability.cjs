@@ -109,6 +109,7 @@ async function recoveryDownload(p,button,file){const pending=p.waitForEvent('dow
  await require('./salesforce_contacts.cjs')({a,b,other,saved,state,restore,nav,core,artifacts,signin,recoveryDownload});
  await require('./research_feedback.cjs')({a,b,saved,state,restore,nav,core,artifacts,recoveryDownload});
  await require('./industry_focus.cjs')({a,saved,state,restore,nav,core});
+ await require('./best_leads.cjs')({a,saved,state,restore,nav,core});
  await require('./company_enrichment.cjs')({a,saved,state,restore,nav,core});
  await require('./call_preparation.cjs')({a,b,other,saved,state,restore,nav,core,artifacts,recoveryDownload,signin});
  await require('./work_queues.cjs')({a,b,other,saved,state,restore,nav,core,artifacts,recoveryDownload,signin});
