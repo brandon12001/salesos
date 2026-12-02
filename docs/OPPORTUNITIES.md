@@ -13,6 +13,10 @@ Opportunity membership does not set Buyer Readiness, change an acquisition stage
 
 ## Daily use
 
+**Map** opens with one card per matching opportunity, grouped by its next scheduled action. The branches cover next actions, promised callbacks, booked meetings and opportunities that need a next action. Select a card for the buyer’s original words, the full plan, and the same prospect, editing and permitted outreach controls as **List**. Both layouts share the search and filters. SalesOS remembers the layout in this browser.
+
+A card labels an internal due date **SalesOS task**. A dated callback or meeting receives its own label, including the year and any saved time. If preparation comes first, the card also shows the next recorded commitment. Expand it to see any further commitments. Timing mentioned only in notes stays in the original wording until a task is scheduled.
+
 Each card shows company/contact, positive evidence/date, next agreed step, next scheduled action/date, blocker, gaps, current stage/readiness and last recorded conversation. Default All open includes future/no-task records. Action due and Needs attention filters support daily reviews. Due status refreshes locally every 15 seconds without network research.
 
 Copying a permitted number records no outreach. A due task can open its existing call/outcome workflow; the current eligibility checks are re-run on action. Future/blocked tasks offer no early outcome log. Open prospect retains the existing detailed record workflow.

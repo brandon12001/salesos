@@ -38,8 +38,36 @@ export function opportunityRows(s:State,now:Date){
   }
   const actionRestriction=next?taskRestriction(s,next,now,false,s.settings.intelligenceMode===1):'';if(!closed&&next&&isDue(next,now)&&actionRestriction&&!gaps.includes(actionRestriction))gaps.push(actionRestriction);
   const routeContact=next?.contactId||contact?.id,routeContactName=l.contacts.find(c=>c.id===routeContact)?.name||'',phone=!restriction?channel(s,l,'call',routeContact,next&&['call','callback'].includes(next.type)?next.methodId:null)?.method.value||'':'';
-  return [{lead:l,evidence,contact,next,commitment,plan,closed,gaps,attention,lastEngagedDate,attentionRank:overdue&&protectedTask(overdue)?0:overdue?1:!next?2:attention.length?3:4,phone,routeContactName,lastContact:engagement?.at||'',due:!!next&&isDue(next,now),canWork:!!next&&!closed&&!actionRestriction}];
+  const otherCommitments=pending.filter(t=>t!==next&&protectedTask(t));
+  return [{lead:l,evidence,contact,next,commitment,otherCommitments,plan,closed,gaps,attention,lastEngagedDate,attentionRank:overdue&&protectedTask(overdue)?0:overdue?1:!next?2:attention.length?3:4,phone,routeContactName,lastContact:engagement?.at||'',due:!!next&&isDue(next,now),canWork:!!next&&!closed&&!actionRestriction}];
  }).sort((a,b)=>Number(a.closed)-Number(b.closed)||Number(b.due)-Number(a.due)||Number(!b.next)-Number(!a.next)||(a.next?.dueAt||'9999').localeCompare(b.next?.dueAt||'9999')||a.lead.company.localeCompare(b.lead.company));
+}
+export type OpportunityRow=ReturnType<typeof opportunityRows>[number];
+
+export function opportunityStatus({lead,closed}:OpportunityRow){
+ if(closed)return lead.stage==='First Trade'?'First trade':lead.status;
+ if(lead.status==='Negative Nurture')return 'Paused';
+ if(lead.crmClearance==='hold')return 'Ownership hold';
+ return lead.leadPool==='reserve'?'In reserve':'Open opportunity';
+}
+
+export function opportunityScheduleLabel(task:Task){
+ if(!protectedTask(task))return 'SalesOS task';
+ // A first booked meeting is stored as a dated stage task. An undated stage
+ // change has an internal preparation date and is handled by the guard above.
+ if(task.type==='meeting'||(task.origin==='stage'&&task.type==='deal'&&task.dedupeKey===`stage:${task.leadId}:Meeting Booked`))return 'Booked meeting';
+ if(task.type==='callback'||task.type==='call')return 'Promised callback';
+ if(task.type==='email')return 'Promised email';
+ return 'Scheduled commitment';
+}
+
+export function opportunityBranch(row:OpportunityRow){
+ if(row.closed)return 'Closed';
+ if(!row.next)return 'Needs a next action';
+ const label=opportunityScheduleLabel(row.next);
+ if(label==='Promised callback')return 'Promised callbacks';
+ if(label==='Booked meeting')return 'Booked meetings';
+ return 'Next actions';
 }
 function writable(s:State){const raw=s.meta.opportunities as {version?:unknown}|undefined;if(raw&&raw.version!==1)throw Error('Opportunity notes version is not supported.');}
 function validatePlan(input:OpportunityInput,now:Date){

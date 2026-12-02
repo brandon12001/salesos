@@ -37,5 +37,24 @@ try{
  for(const patch of [{leadPool:'reserve'},{crmClearance:'hold'},{status:'Negative Nurture'}]){const old={leadPool:review.l.leadPool,crmClearance:review.l.crmClearance,status:review.l.status};Object.assign(review.l,patch);assert.ok(!attention(review.s).includes('stale'),'paused/held records do not get stale outreach prompts');Object.assign(review.l,old)}
  const recent=core.log(review.s,review.l,'Call','Meaningful conversation','Buyer discussed current requirements',0,{contactId:review.l.contacts[0].id});review.s.activities.at(-1).at=reviewNow.toISOString();assert.ok(!attention(review.s).includes('stale'),'an actual recent buyer conversation clears quiet status');
  const oldTZ=process.env.TZ;try{process.env.TZ='Europe/London';for(const [observedAt,at] of [['2026-03-23','2026-03-30T00:30:00+01:00'],['2026-10-19','2026-10-26T00:30:00+00:00']]){const dstNow=new Date(at),dst=state(),l=lead(dst,'Fictional DST Ltd',{crmCheckedAt:at.slice(0,10)});dst.tasks=[];q.recordQueueEvidence(dst,l.id,{category:'opportunity',contactId:l.contacts[0].id,evidence:'Buyer asked for pricing',observedAt,attested:true},q.queueStamp(dst,l),dstNow);assert.ok(o.opportunityRows(dst,dstNow)[0].attention.some(a=>a.kind==='stale'&&a.message.includes('7 days')),'seven calendar days across London daylight-saving changes')}}finally{if(oldTZ===undefined)delete process.env.TZ;else process.env.TZ=oldTZ}
- console.log('PASS: opportunity capture/compatibility plus read-only missing/overdue/seven-day attention, exact-time boundaries, future promises, observed evidence, restrictions and London DST.');
+ const mapped=reviewFixture(0),mapLead=mapped.l;
+ function mapRow(){return o.opportunityRows(mapped.s,reviewNow)[0]}
+ assert.equal(o.opportunityBranch(mapRow()),'Needs a next action');
+ const futureCallback=core.scheduleCallback(mapped.s,mapLead,core.addDays(today,5),'11:45','Buyer agreed to a callback',mapLead.primaryContactId);
+ const internal=core.addTask(mapped.s,mapLead,'deal','Prepare a rate comparison',today,{origin:'opportunity'});
+ const promisedEmail=core.addTask(mapped.s,mapLead,'email','Send requested figures',core.addDays(today,7),{isCommitment:true});
+ const untouched=clone(mapped.s);
+ assert.equal(o.opportunityBranch(mapRow()),'Next actions');assert.equal(o.opportunityScheduleLabel(internal),'SalesOS task');
+ assert.deepEqual(mapRow().otherCommitments.map(t=>t.id),[futureCallback.id,promisedEmail.id]);
+ assert.equal(o.opportunityScheduleLabel(promisedEmail),'Promised email');assert.deepEqual(clone(mapped.s),untouched);
+ internal.status='completed';assert.equal(o.opportunityBranch(mapRow()),'Promised callbacks');
+ futureCallback.status='completed';assert.equal(o.opportunityBranch(mapRow()),'Next actions','a promised email is not a call');
+ promisedEmail.status='completed';core.advanceStage(mapped.s,mapLead,'Meeting Booked','Buyer agreed to discuss payments',core.addDays(today,3),'14:30');
+ const stageMeeting=mapRow().next;
+ assert.equal(stageMeeting.type,'deal');assert.equal(o.opportunityBranch(mapRow()),'Booked meetings');
+ stageMeeting.isCommitment=false;assert.equal(o.opportunityScheduleLabel(stageMeeting),'SalesOS task','a stage preparation date alone is internal');
+ assert.equal(o.opportunityScheduleLabel({...stageMeeting,type:'meeting'}),'Booked meeting');
+ assert.equal(o.opportunityScheduleLabel({...stageMeeting,type:'call',isCommitment:true}),'Promised callback');
+ mapLead.status='Closed Lost';assert.equal(o.opportunityBranch(mapRow()),'Closed');
+ console.log('PASS: opportunity capture, attention, London DST and read-only map grouping of internal tasks, dated meetings, callbacks and other commitments.');
 }finally{fs.rmSync(dir,{recursive:true,force:true});delete global.window}

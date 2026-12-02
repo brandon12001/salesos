@@ -4,38 +4,62 @@ import {contactFor} from '../lib/helpers';
 import {ConversationIndicator} from './ConversationHistory';
 import {useEffect,useRef,useMemo,useState} from 'react';
 import type {Lead,State,Task} from '../types';
-import {opportunityRows,opportunityPlan,opportunityStamp,opportunityEvidence,type OpportunityInput} from '../lib/opportunities';
+import {opportunityRows,opportunityPlan,opportunityStamp,opportunityEvidence,opportunityStatus,type OpportunityInput,type OpportunityRow} from '../lib/opportunities';
 import {contactAllowed} from '../lib/intelligence/eligibility';
 import {protectedTask,localDate} from '../lib/intelligence/evidence';
 import {Badge,Empty,day} from './UI';
 import {Field} from './Dialogs';
+import {OpportunityMap} from './OpportunityMap';
 type Save=(id:string,input:OpportunityInput,expected:string,positive:boolean)=>string|void;
+const layoutKey='salesos.opportunities.layout';
+const viewNames:Record<string,string>={open:'Open opportunities',due:'Actions due','needs-step':'Needs attention',closed:'Closed opportunities'};
 export function Opportunities({state,onOpen,onWork,onSave,copy}:{state:State;onOpen:(id:string)=>void;onWork:(task:Task)=>void;onSave:Save;copy:(value:string)=>void}){
  const [tick,setTick]=useState(0);
  const conversations=useMemo(()=>conversationIndex(state,new Date()),[state,tick]);
- const taskTitle=(t:Task)=>{const l=state.leads.find(l=>l.id===t.leadId);return callTaskTitle(t,l?conversationView(conversations,l,contactFor(l,t)?.id):undefined,l?callbackRetryContext(state,l,t)?.title||t.title:t.title)};
+ const taskTitle=(lead:Lead,task:Task)=>{
+  if(task.type!=='call'&&task.type!=='callback')return task.title;
+  return callTaskTitle(task,conversationView(conversations,lead,contactFor(lead,task)?.id),callbackRetryContext(state,lead,task)?.title||task.title);
+ };
  useEffect(()=>{const timer=window.setInterval(()=>setTick(t=>t+1),15000);return()=>window.clearInterval(timer)},[]);
  const [search,setSearch]=useState(''),[filter,setFilter]=useState('open'),[editor,setEditor]=useState<{id:string;positive:boolean}|null>(null);
+ const [layout,setLayout]=useState<'map'|'list'>(()=>{
+  try{return localStorage.getItem(layoutKey)==='list'?'list':'map'}catch{return 'map'}
+ });
+ function chooseLayout(value:'map'|'list'){
+  setLayout(value);
+  try{localStorage.setItem(layoutKey,value)}catch{/* The view still works when browser storage is full. */}
+ }
  const rows=useMemo(()=>opportunityRows(state,new Date()),[state,tick]),open=rows.filter(r=>!r.closed),due=open.filter(r=>r.due),gaps=open.filter(r=>r.gaps.length||r.attention.length);
  const visible=rows.filter(r=>(filter==='closed'?r.closed:!r.closed&&(filter!=='due'||r.due)&&(filter!=='needs-step'||r.gaps.length>0||r.attention.length>0))&&[r.lead.company,r.contact?.name||'',r.evidence.evidence,r.plan.nextStep].join(' ').toLowerCase().includes(search.toLowerCase()));
  if(filter==='needs-step')visible.sort((a,b)=>a.attentionRank-b.attentionRank);
- return <div className="page-content"><div className="page-heading"><div><span className="eyebrow">BUYER INTEREST · NEXT STEPS</span><h1>Opportunities</h1><p>Every recorded positive response, including future follow-ups and opportunities without a task. Interest does not change Buyer Readiness or acquisition stage.</p></div><button className="btn primary" onClick={()=>setEditor({id:'',positive:true})}>Record positive response</button></div>
-  <div className="metrics-grid"><div className="metric"><span>Open opportunities</span><strong>{open.length}</strong><small>All schedules, including paused or held records</small></div><div className="metric"><span>Actions due</span><strong>{due.length}</strong><small>Due or overdue next actions</small></div><div className="metric"><span>Needs attention</span><strong>{gaps.length}</strong><small>Overdue, missing next action, quiet or blocked</small></div></div>
-  <div className="filters"><label className="field">Search opportunities<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Company, contact or next step"/></label><label className="field">Opportunity view<select aria-label="Opportunity view" value={filter} onChange={e=>setFilter(e.target.value)}><option value="open">All open</option><option value="due">Action due</option><option value="needs-step">Needs attention</option><option value="closed">Closed / first trade</option></select></label></div>
-  {filter==='needs-step'&&<p className="hint">Overdue promises appear first. Quiet means seven calendar days without a recorded buyer conversation or positive response; scheduled future follow-ups are respected. Review restrictions before contacting anyone.</p>}
-  <div className="stack">{visible.map(r=><article className="panel stack" key={r.lead.id} aria-label={'Opportunity · '+r.lead.company}>
-   <div className="section-between"><div><h2>{r.lead.company}</h2><p>{r.contact?.name||'Contact needs review'}{r.contact?.title?' · '+r.contact.title:''}</p><ConversationIndicator compact summary={conversationView(conversations,r.lead,r.contact?.id).summary}/></div><Badge tone={r.closed?'muted':r.due||r.attention.length?'amber':'green'}>{r.closed?r.lead.stage==='First Trade'?'First trade':r.lead.status:r.lead.status==='Negative Nurture'?'Paused':r.lead.crmClearance==='hold'?'Ownership hold':r.lead.leadPool==='reserve'?'In reserve':'Open opportunity'}</Badge></div>
+ function renderDetails(r:OpportunityRow,showCompany=false){
+  return <>
+   <div className="section-between"><div>{showCompany&&<h2>{r.lead.company}</h2>}<p>{r.contact?.name||'Contact needs review'}{r.contact?.title?' · '+r.contact.title:''}</p><ConversationIndicator compact summary={conversationView(conversations,r.lead,r.contact?.id).summary}/></div><Badge tone={r.closed?'muted':r.due||r.attention.length?'amber':'green'}>{opportunityStatus(r)}</Badge></div>
    {!!r.attention.length&&<p aria-label="Opportunity attention"><strong>Needs attention:</strong> {r.attention.map(a=>a.message).join(' · ')}</p>}
    <p><strong>Positive response:</strong> {r.evidence.evidence||'Buyer interest recorded'} <small>· {day(r.evidence.at.slice(0,10))}</small></p>
-   <p><strong>Next step:</strong> {r.plan.nextStep||r.next&&protectedTask(r.next)?r.plan.nextStep||r.next!.description||taskTitle(r.next!):'Not recorded — confirm with the prospect'}</p>
-   <p><strong>Next action:</strong> {r.next?<>{taskTitle(r.next)} · {day(r.next.dueAt)}{r.next.dueTime?' '+r.next.dueTime:''}{protectedTask(r.next)?' · Promised / scheduled commitment':''}</>:'No pending action scheduled'}</p>
-   {r.commitment&&r.commitment.id!==r.next?.id&&<p><strong>Promised action:</strong> {taskTitle(r.commitment)} · {day(r.commitment.dueAt)} {r.commitment.dueTime}</p>}
+   <p><strong>Next step:</strong> {r.plan.nextStep||(r.next&&protectedTask(r.next)?r.next.description||taskTitle(r.lead,r.next):'Not recorded — confirm with the prospect')}</p>
+   <p><strong>Next action:</strong> {r.next?<>{taskTitle(r.lead,r.next)} · {day(r.next.dueAt)}{r.next.dueTime?' '+r.next.dueTime:''}{protectedTask(r.next)?' · Promised / scheduled commitment':''}</>:'No pending action scheduled'}</p>
+   {r.otherCommitments.map(task=><p key={task.id}><strong>Promised action:</strong> {taskTitle(r.lead,task)} · {day(task.dueAt)} {task.dueTime}</p>)}
    <p><strong>What’s needed:</strong> {r.plan.barrier||r.lead.barrier||r.gaps[0]||'Deliver the next recorded action and confirm progress'}</p>
    {!!r.gaps.length&&!r.closed&&<p className="hint">{r.gaps.join(' · ')}</p>}
    <p className="hint">Stage: {r.lead.stage} · Buyer Readiness: {r.lead.readiness??'Unassessed'} · Last recorded conversation: {r.lastContact?day(r.lastContact.slice(0,10)):'Not recorded; response may have arrived elsewhere'}</p>
    {r.phone&&!r.closed&&<p className="hint">Call route: {r.routeContactName} · {r.phone}</p>}
    <div className="button-row">{r.phone&&!r.closed&&<button className="btn secondary" onClick={()=>copy(r.phone)}>Copy number</button>}<button className="btn secondary" onClick={()=>onOpen(r.lead.id)}>Open prospect</button>{!r.closed&&<button className="btn secondary" onClick={()=>setEditor({id:r.lead.id,positive:false})}>Update next step</button>}{r.next&&r.canWork&&<button className="btn primary" onClick={()=>onWork(r.next!)}>{['call','callback'].includes(r.next.type)?'Log call outcome':'Open due action'}</button>}</div>
-  </article>)}</div>
+  </>;
+ }
+ return <div className="page-content opportunities-page">
+  <div className="page-heading"><div><h1>Opportunities</h1>
+   <div className="op-totals"><span>Open <strong>{open.length}</strong></span><span>Actions due <strong>{due.length}</strong></span><span>Needs attention <strong>{gaps.length}</strong></span></div>
+  </div><button className="btn primary" onClick={()=>setEditor({id:'',positive:true})}>Record positive response</button></div>
+  <div className="filters op-filters">
+   <label className="field">Search opportunities<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Company, contact or next step"/></label>
+   <label className="field">Opportunity view<select aria-label="Opportunity view" value={filter} onChange={e=>setFilter(e.target.value)}><option value="open">All open</option><option value="due">Action due</option><option value="needs-step">Needs attention</option><option value="closed">Closed / first trade</option></select></label>
+   <div className="op-layout" role="group" aria-label="Opportunity layout">{(['map','list'] as const).map(value=><button type="button" key={value} aria-pressed={value===layout} onClick={()=>chooseLayout(value)}>{value==='map'?'Map':'List'}</button>)}</div>
+  </div>
+  {filter==='needs-step'&&<p className="hint">Overdue promises appear first. Quiet means seven calendar days without a recorded buyer conversation or positive response. Scheduled future follow-ups are respected.</p>}
+  {visible.length>0&&(layout==='map'
+   ? <OpportunityMap rows={visible} rootLabel={search?'Matching opportunities':viewNames[filter]} attentionFirst={filter==='needs-step'} taskTitle={taskTitle} renderDetails={renderDetails}/>
+   : <div className="stack">{visible.map(r=><article className="panel stack" key={r.lead.id} aria-label={'Opportunity · '+r.lead.company}>{renderDetails(r,true)}</article>)}</div>)}
   {!visible.length&&<Empty title={filter==='closed'?'No closed opportunities':'No opportunities in this view'} detail="Log a Positive response — interested call, a booked meeting, or record an actual positive email/LinkedIn response here. A connected call, research score or copied number alone does not create an opportunity."/>}
   {editor&&<OpportunityEditor conversations={conversations} key={editor.id||'new'} state={state} leadId={editor.id} positive={editor.positive} onClose={()=>setEditor(null)} onSave={onSave}/>}
  </div>;
