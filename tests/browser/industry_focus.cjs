@@ -32,5 +32,46 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await a.getByRole('switch',{name:'Industry Focus'}).check();await saved(a);
  await a.locator('.focus-card .focus-who').getByText('Fictional Industry Machines Ltd').waitFor();
  await a.getByText('Protected commitment outside today\'s focus').waitFor();
- console.log('PASS: browser industry on/off, both engines, protected promise, filtered activation and cloud persistence');
+ const session=fixture();session.settings.coldCallMode=1;session.settings.kpiFirstMode=0;
+ for(const [company,research,phone] of [
+  ['Fictional Island Trips','Bespoke travel','07700900125'],
+  ['Fictional Ski Tours','School and educational group travel','07700900126'],
+  ['Fictional Seafood','Other / Needs Classification','07700900127'],
+ ]){
+  core.createLead(session,{company,standardisedIndustry:research,sector:company.endsWith('Seafood')?'Seafood importing':'Unknown',contact:'Example Buyer',title:'CFO',mobile:phone,crmClearance:'cleared',crmCheckedAt:core.today()});
+ }
+ await restore(a,session);await nav(a,'Focus Mode');
+ const picker=a.getByLabel('Focus industry'),who=a.locator('.focus-who');
+ assert.equal(await picker.inputValue(),'all');
+ assert.match(await picker.locator('option[value=travel]').innerText(),/2 calls due/);
+ await picker.selectOption('travel');await saved(a);
+ await a.locator('.industry-pitch>summary').click();
+ await a.getByText('When a customer books a trip, do you settle directly with any overseas suppliers?').waitFor();
+ const first=await who.innerText();assert.match(first,/Fictional (Island Trips|Ski Tours)/);
+ await a.getByRole('button',{name:'Next task',exact:true}).click();
+ const second=await who.innerText();assert.match(second,/Fictional (Island Trips|Ski Tours)/);assert.notEqual(first,second);
+ await a.getByRole('button',{name:'Previous task'}).click();assert.equal(await who.innerText(),first);
+ await picker.selectOption('food-drink');await saved(a);
+ await who.getByText('Fictional Seafood').waitFor();
+ assert.ok(await a.getByRole('button',{name:'Previous task'}).isDisabled(),'previous sector history stays out of this calling session');
+ await a.reload();await saved(a);
+ assert.equal(await picker.inputValue(),'food-drink');await who.getByText('Fictional Seafood').waitFor();
+ assert.equal(await a.getByRole('region',{name:'Company business summary'}).count(),1,'sector switches render one company summary');
+ await a.getByRole('button',{name:/^No answer/}).click();await saved(a);
+ await a.getByText('No calls due in Food & Drink',{exact:true}).waitFor();
+ assert.equal((await state(a)).activities.filter(x=>x.type==='Call').length,1);
+ await picker.selectOption('travel');await saved(a);await who.getByText(/Fictional (Island Trips|Ski Tours)/).waitFor();
+ await nav(a,'Prospects');await a.getByLabel('Filter prospects by industry').selectOption('travel');
+ assert.equal(await a.locator('tbody tr').filter({hasText:'Fictional Seafood'}).count(),0);
+ assert.equal(await a.locator('tbody tr').filter({hasText:/Fictional (Island Trips|Ski Tours)/}).count(),2);
+ const desktop=a.viewportSize();
+ await a.setViewportSize({width:320,height:844});
+ const largerType=await a.addStyleTag({content:'.filters select{font-size:18px}'});
+ const fits=await a.getByLabel('Filter prospects by industry').evaluate(select=>{
+  const box=select.getBoundingClientRect(),parent=select.parentElement.getBoundingClientRect();
+  return box.right<=parent.right+1&&document.documentElement.scrollWidth<=innerWidth;
+ });
+ assert.ok(fits,'long industry options fit the mobile prospect list at larger text sizes');
+ await largerType.evaluate(el=>el.remove());await a.setViewportSize(desktop);
+ console.log('PASS: ready sectors, pitch prompts, scoped Next/Previous, exhausted sessions, protected promises, filtered activation, prospect lists and cloud persistence');
 };

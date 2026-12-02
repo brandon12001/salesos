@@ -3,7 +3,7 @@ import type {Decision} from './intelligence/types';
 import {core} from './core';
 import {commercialFor,dateAge,isDue,protectedTask} from './intelligence/evidence';
 import {contactAllowed,taskRestriction,usableMethod} from './intelligence/eligibility';
-import {filteredIndustryTasks,filterIndustryDecision} from './industryFocus';
+import {filteredIndustryTasks,industryFocusConfig,industryForLead} from './industryFocus';
 import {callPreparation} from './callPreparation';
 import {callbackRetryContext} from './callTaskContext';
 import {callKpi} from './kpiFirst';
@@ -105,6 +105,10 @@ function rank(id:WorkCategory){return WORK_QUEUES.findIndex(q=>q.id===id);}
 // Explicit promises are still protected; this never completes or deletes a task.
 export function focusTaskAllowed(t:Task){return t.type!=='research'||protectedTask(t);}
 export function commercialViewAllowed(s:State,t:Task){const l=s.leads.find(l=>l.id===t.leadId);return t.status!=='pending'||!l||!core.commercialProspectingReason(s,l,t);}
+function inWorkQueue(s:State,t:Task,kind:WorkCategory,selected:QueueSelection){
+ if(selected!=='recommended')return kind===selected;
+ return kind!=='small_business'||!!t.leadId&&core.commercialProtectedLead(s,core.getLead(s,t.leadId));
+}
 function viewTasks(s:State,tasks:Task[],classes:Map<string,WorkClassification>,now:Date){
  const selected=selectedQueue(s),seen=new Set<string>();
  const phase=callKpi(s,now),callsOnly=phase.enabled?phase.active:s.settings.coldCallMode===1;
@@ -114,23 +118,31 @@ function viewTasks(s:State,tasks:Task[],classes:Map<string,WorkClassification>,n
   if(!focusTaskAllowed(t)||!commercialViewAllowed(s,t)||seen.has(t.id))return false;seen.add(t.id);
   if(protectedTask(t))return true;
   const kind=classes.get(t.leadId||'')?.category||'standard';
-  return (!callsOnly||['call','callback'].includes(t.type))&&(selected==='recommended'?kind!=='small_business'||!!t.leadId&&core.commercialProtectedLead(s,core.getLead(s,t.leadId)):kind===selected);
+  return (!callsOnly||['call','callback'].includes(t.type))&&inWorkQueue(s,t,kind,selected);
  }).sort((a,b)=>Number(protectedTask(b))-Number(protectedTask(a))||(protectedTask(a)?a.dueAt.localeCompare(b.dueAt)||(a.dueTime||'23:59').localeCompare(b.dueTime||'23:59'):order(a)-order(b)));
 }
 export function legacyActionableTasks(s:State,now:Date){return (core.due(s,now) as Task[]).filter(t=>!taskRestriction(s,t,now,false,false));}
-export function legacyWorkTasks(s:State,now:Date,classes=queueClassifications(s,now)){return viewTasks(s,legacyActionableTasks(s,now),classes,now);}
+export function legacyWorkTasks(s:State,now:Date,classes=queueClassifications(s,now),tasks=legacyActionableTasks(s,now)){return viewTasks(s,tasks,classes,now);}
 export function focusDecision(s:State,d:Decision,now:Date,classes=queueClassifications(s,now)):Decision{
- const industry=filterIndustryDecision(s,d),ids=viewTasks(s,industry.recommendations.map(r=>r.task),classes,now).map(t=>t.id),order=new Map(ids.map((id,i)=>[id,i]));
- return {...industry,recommendations:industry.recommendations.filter(r=>order.has(r.task.id)).sort((a,b)=>order.get(a.task.id)!-order.get(b.task.id)!)};
+ const ids=viewTasks(s,d.recommendations.map(r=>r.task),classes,now).map(t=>t.id),order=new Map(ids.map((id,i)=>[id,i]));
+ return {...d,recommendations:d.recommendations.filter(r=>order.has(r.task.id)).sort((a,b)=>order.get(a.task.id)!-order.get(b.task.id)!)};
 }
 export function queueCounts(s:State,tasks:Task[],classes:Map<string,WorkClassification>,now:Date){
  const counts={opportunity:0,qualified:0,gold:0,standard:0,small_business:0},seen=new Set<string>();let commitments=0;
  const phase=callKpi(s,now),callsOnly=phase.enabled?phase.active:s.settings.coldCallMode===1;
- for(const t of filteredIndustryTasks(s,tasks)){
-  if(!focusTaskAllowed(t)||!commercialViewAllowed(s,t)||seen.has(t.id)||!isDue(t,now)||taskRestriction(s,t,now,false,s.settings.intelligenceMode===1))continue;seen.add(t.id);
-  if(protectedTask(t)){commitments++;continue;}
-  if(callsOnly&&!['call','callback'].includes(t.type))continue;
-  counts[classes.get(t.leadId||'')?.category||'standard']++;
+ const focus=industryFocusConfig(s),selected=selectedQueue(s),callsByIndustry=new Map<string,number>();
+ const leads=new Map(s.leads.map(l=>[l.id,l]));
+ for(const t of tasks){
+  if(!focusTaskAllowed(t)||seen.has(t.id)||!isDue(t,now))continue;
+  const lead=leads.get(t.leadId||'');
+  if((lead&&core.commercialProspectingReason(s,lead,t))||taskRestriction(s,t,now,false,s.settings.intelligenceMode===1))continue;
+  seen.add(t.id);
+  const kind=classes.get(t.leadId||'')?.category||'standard',protectedDue=protectedTask(t),call=t.type==='call'||t.type==='callback';
+  const industry=lead?industryForLead(s,lead):'';
+  if(call&&industry&&(protectedDue||inWorkQueue(s,t,kind,selected)))callsByIndustry.set(industry,(callsByIndustry.get(industry)||0)+1);
+  if(protectedDue){commitments++;continue;}
+  if((focus.enabled&&industry!==focus.category)||(callsOnly&&!call))continue;
+  counts[kind]++;
  }
- return {counts,smallBusinessProspects:[...classes.values()].filter(c=>c.category==='small_business').length,commitments,total:Object.values(counts).reduce((n,c)=>n+c,0)+commitments};
+ return {counts,callsByIndustry,smallBusinessProspects:[...classes.values()].filter(c=>c.category==='small_business').length,commitments,total:Object.values(counts).reduce((n,c)=>n+c,0)+commitments};
 }
