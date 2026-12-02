@@ -64,5 +64,14 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await nav(a,'Prospects');await a.getByLabel('Filter prospects by industry').selectOption('travel');
  assert.equal(await a.locator('tbody tr').filter({hasText:'Fictional Seafood'}).count(),0);
  assert.equal(await a.locator('tbody tr').filter({hasText:/Fictional (Island Trips|Ski Tours)/}).count(),2);
+ const desktop=a.viewportSize();
+ await a.setViewportSize({width:320,height:844});
+ const largerType=await a.addStyleTag({content:'.filters select{font-size:18px}'});
+ const fits=await a.getByLabel('Filter prospects by industry').evaluate(select=>{
+  const box=select.getBoundingClientRect(),parent=select.parentElement.getBoundingClientRect();
+  return box.right<=parent.right+1&&document.documentElement.scrollWidth<=innerWidth;
+ });
+ assert.ok(fits,'long industry options fit the mobile prospect list at larger text sizes');
+ await largerType.evaluate(el=>el.remove());await a.setViewportSize(desktop);
  console.log('PASS: ready sectors, pitch prompts, scoped Next/Previous, exhausted sessions, protected promises, filtered activation, prospect lists and cloud persistence');
 };
