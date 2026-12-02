@@ -113,6 +113,10 @@
 
 /* Working queues are views of eligible actions, independent of stages/readiness. */
 .work-queues { width: min(970px,100%); margin: 0 0 18px; }
+.best-leads-context { width: min(970px, 100%); min-width: 0; font-size: 13px; line-height: 1.45; color: #c2d5e7; }
+.best-leads-context div { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin-top: 6px; }
+.best-leads-context button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.best-lead-reason { margin: 8px 0; font-size: 13px; font-weight: 650; color: #a9d9fd; }
 .work-queue-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
 .work-queue-buttons .btn { min-height: 38px; }
 .work-queue-buttons .btn span { border-radius: 12px; padding: 1px 6px; background: #ffffff18; font-variant-numeric: tabular-nums; }
