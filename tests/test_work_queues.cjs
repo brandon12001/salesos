@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
 const at='2026-11-23T10:00:00Z';class FixedDate extends Date{constructor(...args){super(...(args.length?args:[at]))}static now(){return Date.parse(at)}}let id=0;const box={module:{exports:{}},console,Date:FixedDate,crypto:{randomUUID:()=>`fiction-${++id}`}};vm.runInNewContext(fs.readFileSync('public/legacy/core.js','utf8'),box);const core=box.module.exports;
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'queue-tests-')),compile=cp.spawnSync(process.execPath,['node_modules/typescript/bin/tsc','--target','es2022','--module','commonjs','--strict','--skipLibCheck','--outDir',dir,'--rootDir','src','src/lib/workQueues.ts','src/lib/bestReserve.ts','src/lib/commercialSuitability.ts','src/lib/intelligence/engine.ts','src/lib/intelligence/session.ts','src/lib/activityWorkflow.ts'],{encoding:'utf8'});if(compile.status)throw Error(compile.stdout||compile.stderr);global.window={SalesCore:core};
-const q=require(path.join(dir,'lib/workQueues.js')),{evaluate}=require(path.join(dir,'lib/intelligence/engine.js')),{planSession}=require(path.join(dir,'lib/intelligence/session.js')),{assertPendingAction}=require(path.join(dir,'lib/activityWorkflow.js'));
+const q=require(path.join(dir,'lib/workQueues.js')),{evaluate,selectRecommendation}=require(path.join(dir,'lib/intelligence/engine.js')),{planSession}=require(path.join(dir,'lib/intelligence/session.js')),{assertPendingAction}=require(path.join(dir,'lib/activityWorkflow.js'));
 const now=new Date(at),date='2026-11-23',clone=x=>JSON.parse(JSON.stringify(x));
 function fixture(){const s=core.newState();s.settings={...s.settings,intelligenceMode:2,intelligenceWorkDays:127,intelligenceWorkStart:0,intelligenceWorkEnd:1440,reserveAutoActivate:0};return s}
 function lead(s,name='Fictional Queue Ltd',extra={}){return core.createLead(s,{company:name,contact:'Fictional Finance Director',title:'Finance Director',mobile:'07700900123',email:'buyer@fictional.example',readiness:1,crmClearance:'cleared',crmCheckedAt:date,businessDescription:'Imports precision machinery for UK factories.',researchRationale:'Accounts describe imports from German suppliers; invoice denomination must be qualified.',researchSources:'https://fictional.example/accounts',researchDate:date,callObjective:'Are machinery purchases invoiced in euros or sterling?',opportunityScore:95,...extra})}
@@ -16,6 +16,40 @@ try{
  const before=clone(s),ordered=q.legacyWorkTasks(s,now);assert.deepEqual(clone(ordered.map(t=>t.leadId)),[opportunity.id,qualified.id,gold.id,standard.id]);assert.deepEqual(clone(s),before);
  const call=core.scheduleCallback(s,standard,date,'09:00','Promised call',standard.contacts[0].id);q.setWorkQueue(s,'gold');assert.deepEqual(clone(q.legacyWorkTasks(s,now).map(t=>t.id)),[call.id,s.tasks.find(t=>t.leadId===gold.id).id]);s.settings.coldCallMode=1;s.meta.industryFocus={enabled:true,category:'machinery',customCategories:[]};assert.equal(q.legacyWorkTasks(s,now)[0].id,call.id);
  console.log('PASS: evidenced category precedence, explicit Gold, pure ranking, selected filters and global protected callbacks');
+ {
+  const rotations=fixture();
+  const ordinary=lead(rotations,'Fictional existing priority');
+  record(rotations,ordinary,'gold');
+  const account=lead(rotations,'Fictional multi-contact account',{mobile:'07700900124',contact:'First Executive'});
+  const colleague=core.addContact(rotations,account,{name:'Second Executive',title:'Chief Financial Officer',mobile:'07700900125'});
+  const first=rotations.tasks.find(t=>t.leadId===account.id&&t.type==='call');
+  assert.ok(!core.logCall(rotations,first,{outcome:'no_answer'}).error);
+  const handoff=rotations.tasks.find(t=>t.origin==='contact_rotation'&&t.contactId===colleague.id);
+  assert.ok(handoff,'one no-answer creates a named colleague call');
+  const duePromise=core.scheduleCallback(rotations,ordinary,date,'09:00','Fictional agreed callback',ordinary.primaryContactId);
+  for(const mode of [0,1,2]){
+   rotations.settings.intelligenceMode=mode;
+   const focus=()=>mode===1?q.focusDecision(rotations,evaluate(rotations,now),now).recommendations.map(r=>r.task):q.legacyWorkTasks(rotations,now);
+   q.setWorkQueue(rotations,'recommended');
+   assert.deepEqual(clone(focus().slice(0,2).map(t=>t.id)),[duePromise.id,handoff.id]);
+   q.setWorkQueue(rotations,'gold');
+   assert.ok(!focus().some(t=>t.id===handoff.id),'a continuation follows the selected account filter');
+  }
+  q.setWorkQueue(rotations,'recommended');
+  duePromise.status='completed';
+  const decision=q.focusDecision(rotations,evaluate(rotations,now),now);
+  const pinned=decision.recommendations.find(r=>r.leadId===ordinary.id);
+  const selected=selectRecommendation(decision,{callBlock:true});
+  assert.equal(selected.task.id,handoff.id,'default recommendation follows the handoff');
+  assert.equal(selectRecommendation(decision,{callBlock:true,preferredId:pinned.id}).id,pinned.id,'an explicitly chosen eligible alternative still opens');
+  assert.equal(selected.task.methodId,colleague.methods[0].id);
+  assert.equal(selected.task.objective,handoff.objective);
+  assert.equal(planSession(rotations,now,new Date(+now+30*60000)).actions[0].recommendation.task.id,handoff.id);
+  core.scheduleCallback(rotations,account,core.businessAdd(date,2),'10:00','Speak to the original contact on Wednesday',account.primaryContactId);
+  assert.ok(!q.legacyWorkTasks(rotations,now).some(t=>t.id===handoff.id));
+  assert.ok(!evaluate(rotations,now).recommendations.some(r=>r.task.id===handoff.id),'a new promise on the same account pauses the handoff immediately');
+  console.log('PASS: a missed call brings up the next named colleague in Focus after due promises, within the selected queue and on their own number');
+ }
  const untouched=fixture(),u=lead(untouched);u.readiness=7;u.readinessEvidence='An untraced value';u.readinessUpdatedAt=at;flow(untouched,u);u.stage='Meeting Booked';u.notes='Very interested!';u.estimatedRevenue=1000000;assert.equal(classify(untouched,u),'standard','stage, notes, volume without conversation and score are not buyer evidence');conversation(untouched,u);assert.equal(classify(untouched,u),'qualified');u.fx.flows[0].confidence='estimate';assert.equal(classify(untouched,u),'standard');
  const weak=fixture(),w=lead(weak);record(weak,w,'gold');const preserved=clone(weak);conversation(weak,w);flow(weak,w);assert.equal(classify(weak,w),'qualified');core.setReadiness(weak,w,3,'Buyer is interested in discussing a provider comparison');assert.equal(classify(weak,w),'opportunity');assert.equal(q.queueEvents(weak,w.id)[0].category,'gold');assert.deepEqual(clone(w.researchRationale),preserved.leads[0].researchRationale);assert.equal(w.readiness,3);
  record(weak,w,'standard','Prior interest was misclassified: generic marketing permission only');assert.equal(classify(weak,w),'standard');w.notes+=' ordinary note';w.fx.provider='Updated provider spelling';w.fx.updatedAt='2026-11-23T09:00:00Z';assert.equal(classify(weak,w),'standard');core.setReadiness(weak,w,4,'New buyer confirmation of an FX issue and interest in evaluation');assert.equal(classify(weak,w),'opportunity');record(weak,w,'opportunity');core.setReadiness(weak,w,2,'Buyer no longer evaluating now');assert.equal(classify(weak,w),'opportunity','review interest explicitly instead of a blind downgrade');w.status='Negative Nurture';assert.equal(q.legacyWorkTasks(weak,now).length,0);assert.equal(classify(weak,w),'opportunity','lifecycle gating does not erase evidence');

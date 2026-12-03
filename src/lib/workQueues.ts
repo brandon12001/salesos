@@ -1,7 +1,7 @@
 import type {Contact,Lead,State,Task} from '../types';
 import type {Decision} from './intelligence/types';
 import {core} from './core';
-import {commercialFor,dateAge,isDue,protectedTask} from './intelligence/evidence';
+import {commercialFor,compareContactRotations,dateAge,isDue,protectedTask} from './intelligence/evidence';
 import {contactAllowed,taskRestriction,usableMethod} from './intelligence/eligibility';
 import {filteredIndustryTasks,industryFocusConfig,industryForLead} from './industryFocus';
 import {callPreparation} from './callPreparation';
@@ -176,6 +176,8 @@ function viewTasks(s:State,tasks:Task[],classes:Map<string,FocusClassification>,
   const promiseOrder=Number(protectedTask(b))-Number(protectedTask(a));
   if(promiseOrder)return promiseOrder;
   if(protectedTask(a))return a.dueAt.localeCompare(b.dueAt)||(a.dueTime||'23:59').localeCompare(b.dueTime||'23:59');
+  const rotationOrder=compareContactRotations(a,b);
+  if(rotationOrder)return rotationOrder;
   if(selected==='best')return compareBestLeads(classes.get(a.leadId!)!,classes.get(b.leadId!)!);
   return order(a)-order(b);
  });

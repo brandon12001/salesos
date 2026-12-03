@@ -9,6 +9,12 @@ export function dateAge(date:string,now:Date){return validDate(date)?Math.round(
 export function scheduledAt(t:Task){return new Date(`${t.dueAt}T${t.dueTime||'00:00'}:00`)}
 export function isDue(t:Task,now:Date){return t.status==='pending'&&validDate(t.dueAt)&&Number.isFinite(+scheduledAt(t))&&+scheduledAt(t)<=+now}
 export function protectedTask(t:Task){return t.isCommitment||t.type==='callback'||t.type==='meeting'}
+// Newest handoff first so a missed call keeps the seller on that company.
+export function compareContactRotations(a:Task,b:Task){
+ if(a.origin!=='contact_rotation')return b.origin==='contact_rotation'?1:0;
+ if(b.origin!=='contact_rotation')return -1;
+ return (b.rotationAt||b.createdAt).localeCompare(a.rotationAt||a.createdAt);
+}
 export function emptyCommercial():Commercial{const f=():Fact=>({status:'unknown',value:'',at:''});return {problem:f(),impact:f(),timing:f(),barrier:f()}}
 export function intelligenceData(s:State):IntelligenceData{return s.intelligence||{version:1,commercial:{},timing:{},events:[]}}
 export function commercialFor(s:State,l:Lead):Commercial{
