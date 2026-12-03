@@ -1,5 +1,6 @@
 import type {State} from '../types';
-import type {CachedWorkspace,WorkspaceStore} from './autosave';
+import {WorkspaceSaveError,type CachedWorkspace,type WorkspaceStore} from './autosave';
+import {accountCheckpoint,checkpointEncoding,workspaceDatabase} from './workspaceCheckpoint';
 import {gzipSync,gunzipSync,strToU8,strFromU8} from 'fflate';
 export function accountKey(userId:string){return 'salesos.account.v1.'+userId}
 const cacheEncoding='salesos-gzip-v1';
@@ -19,50 +20,55 @@ function compressAccountCache(json:string){
  return JSON.stringify({encoding:cacheEncoding,bytes:bytes.length,data:btoa(binary)});
 }
 function quotaExceeded(error:unknown){return error instanceof DOMException&&(error.name==='QuotaExceededError'||error.name==='NS_ERROR_DOM_QUOTA_REACHED')}
-// Recovery must not require room for another complete copy in localStorage.
-// Wait for the IndexedDB transaction to commit before replacing the live cache.
-function recoverInDatabase(key:string,record:unknown):Promise<void>{
- return new Promise((resolve,reject)=>{
-  if(!globalThis.indexedDB){reject(new Error('Browser recovery storage is unavailable.'));return}
-  const request=globalThis.indexedDB.open('salesos-recovery-v1',1);
-  let blocked=false;
-  request.onupgradeneeded=()=>{request.result.createObjectStore('workspaces')};
-  request.onerror=()=>reject(request.error);
-  request.onblocked=()=>{blocked=true;reject(new Error('Browser recovery storage is busy. Close other SalesOS tabs and retry.'))};
-  request.onsuccess=()=>{
-   const db=request.result;
-   if(blocked){db.close();return}
-   db.onversionchange=()=>db.close();
-   try{
-    const transaction=db.transaction('workspaces','readwrite');
-    transaction.oncomplete=()=>{db.close();resolve()};
-    transaction.onabort=()=>{db.close();reject(transaction.error??new Error('Browser recovery was interrupted.'))};
-    transaction.objectStore('workspaces').put(record,key);
-   }catch(error){db.close();reject(error)}
-  };
- });
-}
 export function workspaceStore(storage:Pick<Storage,'getItem'|'setItem'>,userId:string):WorkspaceStore{
  const key=accountKey(userId);
+ const checkpoint=accountCheckpoint(storage,key,userId);
  let compressed=false;
+ let preparing:Promise<void>|undefined;
+ let refreshBaseline=false;
  return {
-  read:()=>{const raw=storage.getItem(key);if(!raw)return null;const cache=decodeAccountCache(raw);compressed=JSON.parse(raw)?.encoding===cacheEncoding;return cache},
+  read:()=>{
+   const raw=storage.getItem(key);if(!raw)return null;
+   const stored=JSON.parse(raw);
+   if(stored?.encoding===checkpointEncoding)return checkpoint.read(stored);
+   compressed=stored?.encoding===cacheEncoding;
+   return compressed?decodeAccountCache(raw):stored as CachedWorkspace;
+  },
+  prepare:cache=>{
+   if(!preparing){
+    preparing=checkpoint.prepare(cache,refreshBaseline).finally(()=>{preparing=undefined});
+    refreshBaseline=false;
+   }
+   return preparing;
+  },
+  idle:()=>preparing??Promise.resolve(),
   write:cache=>{
    if(cache.userId!==userId)throw new Error('Account mismatch.');
-   const json=JSON.stringify(cache);
-   if(!compressed){
-    try{storage.setItem(key,json);return}
-    catch(error){if(!quotaExceeded(error))throw error}
+   try{
+    if(checkpoint.active){
+     try{if(checkpoint.write(cache))return}
+     catch(error){if(!quotaExceeded(error))throw error}
+     // A large import can have a smaller full gzip representation than a change set.
+     storage.setItem(key,compressAccountCache(JSON.stringify(cache)));
+     checkpoint.useFullCache();compressed=true;refreshBaseline=true;return;
+    }
+    const json=JSON.stringify(cache);
+    if(!compressed){
+     try{storage.setItem(key,json);return}
+     catch(error){if(!quotaExceeded(error))throw error}
+    }
+    try{storage.setItem(key,compressAccountCache(json));if(!compressed)refreshBaseline=true;compressed=true;return}
+    catch(error){if(!quotaExceeded(error)||!checkpoint.write(cache))throw error}
+   }catch(error){
+    if(quotaExceeded(error)||error instanceof DOMException&&error.name==='SecurityError')throw new WorkspaceSaveError();
+    throw error;
    }
-   // setItem replaces this same key atomically; never delete the existing outbox.
-   try{storage.setItem(key,compressAccountCache(json));compressed=true}
-   catch{throw new Error('Browser storage is full or unavailable. The browser update has not been saved; your previous browser copy is intact. Keep this tab open and download a JSON backup before retrying.')}
   },
   recover:async document=>{
    const record={at:new Date().toISOString(),document};
    try{storage.setItem(key+'.recovery',JSON.stringify(record))}
    catch{
-    try{await recoverInDatabase(key+'.recovery',record)}
+    try{await workspaceDatabase('readwrite',store=>store.put(record,key+'.recovery'))}
     catch{throw new Error('Could not store a browser recovery copy. Your local changes are still intact and the cloud has not been overwritten. Keep your downloaded JSON backup and leave this tab open before retrying.')}
    }
   }
