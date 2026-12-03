@@ -218,6 +218,15 @@
 .focus-card .company-identity-fx { margin: 6px 0; }
 .focus-card .focus-purpose { padding: 11px 13px; gap: 8px 20px; margin-bottom: 12px; }
 .focus-card .focus-purpose .micro-label { margin-bottom: 4px; }
+@media(min-width:701px) {
+ .focus-card .company-identity-intro { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; align-items: start; }
+ .focus-card .company-identity-title { display: contents; }
+ .focus-card .company-identity-title .micro-label { grid-area: 1 / 1; margin: 0; }
+ .focus-card .company-identity-title .btn { grid-area: 1 / 2 / 3 / 3; }
+ .focus-card .company-identity-description { grid-area: 2 / 1; margin: 2px 0 4px; }
+ .focus-card .company-identity-detail, .focus-card .company-identity-editor { grid-column: 1 / -1; }
+ .focus-card .company-identity-detail { margin: 0 0 5px; }
+}
 @media(max-width:700px) {
  .focus-main { padding-top: 10px; gap: 7px; }
  .focus-main .focus-card { padding: 15px; }
