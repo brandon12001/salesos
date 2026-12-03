@@ -126,6 +126,7 @@ async function recoveryDownload(p,button,file){const pending=p.waitForEvent('dow
  await require('./focus_contact_repair.cjs')({a,saved,state,restore,nav,core});
  await require('./opportunities.cjs')({a,saved,state,restore,nav,core});
  await require('./opportunity_map.cjs')({a,saved,state,restore,nav,core,artifacts});
+ await require('./buyer_commitments.cjs')({a,state,saved,restore,nav,core});
  await require('./email_merge.cjs')({a,b,saved,state,restore,nav,core,artifacts,recoveryDownload});
  await require('./callback_retry.cjs')({a,saved,state,restore,nav,core});
  await require('./lusha_intake.cjs')({a,saved,state,restore,nav,core});

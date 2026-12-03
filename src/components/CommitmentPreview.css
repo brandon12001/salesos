@@ -1,0 +1,26 @@
+.bc-shell {min-height:100vh;background:#0b1422;color:#e8eff8}
+.bc-shell button,.bc-shell input,.bc-shell select {font:inherit}
+.bc-top,.bc-body {width:min(100% - 2rem,62rem);margin:auto}
+.bc-top,.bc-tabs,.bc-tools,.bc-nav,.bc-card header {display:flex;gap:.75rem;align-items:center;flex-wrap:wrap}
+.bc-top {min-height:3.5rem;border-bottom:1px solid #34455d}
+.bc-top strong {font-size:1.15rem}.bc-top span,.bc-status {color:#8ad4e3}
+.bc-top small {margin-left:auto}.bc-body {padding:1rem 0 3rem}
+.bc-shell h1 {font-size:clamp(1.45rem,4vw,2rem);margin:.8rem 0}
+.bc-shell button,.bc-tools select,.bc-tools input[type="search"] {border:1px solid #48607c;border-radius:.4rem;padding:.45rem .75rem;background:#16263a;color:inherit}
+.bc-shell button {cursor:pointer}.bc-shell button:disabled {opacity:.45;cursor:default}
+.bc-shell button[aria-pressed="true"] {background:#234e7c;border-color:#7eaee5}
+.bc-tools label {display:grid;gap:.25rem;font-size:.875rem;color:#c6d7eb}
+.bc-tools .bc-check {display:flex;align-items:center;gap:.35rem}
+.bc-nav {justify-content:flex-end;margin:.75rem 0}.bc-nav span {margin-right:auto}
+.bc-card {border:1px solid #364d69;border-radius:.75rem;background:#132136;padding:clamp(.9rem,2vw,1.5rem);overflow-wrap:anywhere}
+.bc-card header {justify-content:space-between;gap:.5rem}.bc-card h2 {margin:.15rem 0;font-size:1.45rem}
+.bc-card h3,.bc-facts dt,.bc-card cite {font-size:.875rem;color:#bbcbdf;font-weight:500}
+.bc-compare {display:grid;grid-template-columns:1fr 1.3fr;gap:1rem;margin-top:.75rem}
+.bc-compare section {border-left:3px solid #516781;padding:.35rem .75rem;background:#182940}
+.bc-compare section+section {border-color:#61bbce}.bc-compare h3,.bc-compare p {margin:.2rem 0}
+.bc-facts {display:flex;flex-wrap:wrap;gap:.75rem 1.75rem}.bc-facts dd {margin:.2rem 0;max-width:22rem}
+.bc-card blockquote {border-left:2px solid #4a647d;margin:.6rem 0;padding-left:.8rem}.bc-card blockquote p {white-space:pre-wrap;margin:.2rem 0}
+.bc-warning {padding:.55rem .75rem;border-left:3px solid #dfaa61;background:#302937}.bc-warning strong {display:block}
+.bc-quote {padding-top:.6rem;border-top:1px solid #40516b}.bc-quote dl {margin:.4rem 0}
+.bc-list {margin:1.2rem 0}.bc-list button {display:grid;width:100%;grid-template-columns:1fr 1.5fr auto;text-align:left;gap:.4rem;margin:.4rem 0}
+@media(max-width:640px){.bc-compare,.bc-list button {grid-template-columns:1fr}.bc-top small{margin-left:0}.bc-tools label{flex:1;min-width:9rem}.bc-tools input{min-width:0;width:100%}.bc-nav{justify-content:flex-start}.bc-body{width:min(100% - 1.2rem,62rem)}}

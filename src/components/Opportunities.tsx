@@ -48,7 +48,7 @@ export function Opportunities({state,onOpen,onWork,onSave,copy}:{state:State;onO
   </>;
  }
  return <div className="page-content opportunities-page">
-  <div className="page-heading"><div><h1>Opportunities</h1>
+  <div className="page-heading"><div><h1>Opportunities</h1><a className="text-toggle" href="?preview=commitments&amp;view=opportunities">Preview buyer commitments</a>
    <div className="op-totals"><span>Open <strong>{open.length}</strong></span><span>Actions due <strong>{due.length}</strong></span><span>Needs attention <strong>{gaps.length}</strong></span></div>
   </div><button className="btn primary" onClick={()=>setEditor({id:'',positive:true})}>Record positive response</button></div>
   <div className="filters op-filters">

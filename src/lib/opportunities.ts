@@ -16,10 +16,13 @@ export function opportunityPlan(s:State,id:string):Plan{
  return {nextStep:milestone&&!(core.NEXT_MILESTONES as string[]).includes(milestone)?milestone:'',barrier:l?.barrier||'',updatedAt:''};
 }
 export function opportunityStamp(s:State,l:Lead){return JSON.stringify([queueStamp(s,l),opportunityPlan(s,l.id),l.barrier,l.nextMilestone,s.tasks.filter(t=>t.leadId===l.id&&t.status==='pending')]);}
+export function pendingOpportunityTasks(tasks:Task[],now:Date){
+ return tasks.filter(t=>t.status==='pending').sort((a,b)=>Number(isDue(b,now)&&protectedTask(b))-Number(isDue(a,now)&&protectedTask(a))||Number(isDue(b,now))-Number(isDue(a,now))||a.dueAt.localeCompare(b.dueAt)||(a.dueTime||'23:59').localeCompare(b.dueTime||'23:59')||Number(protectedTask(b))-Number(protectedTask(a)));
+}
 export function opportunityRows(s:State,now:Date){
  return s.leads.flatMap(l=>{
   const evidence=opportunityEvidence(s,l,now);if(!evidence)return [];
-  const pending=s.tasks.filter(t=>t.leadId===l.id&&t.status==='pending').sort((a,b)=>Number(isDue(b,now)&&protectedTask(b))-Number(isDue(a,now)&&protectedTask(a))||Number(isDue(b,now))-Number(isDue(a,now))||a.dueAt.localeCompare(b.dueAt)||(a.dueTime||'23:59').localeCompare(b.dueTime||'23:59')||Number(protectedTask(b))-Number(protectedTask(a)));
+  const pending=pendingOpportunityTasks(s.tasks.filter(t=>t.leadId===l.id),now);
   const next=pending[0]||null,commitment=pending.find(protectedTask)||null,plan=opportunityPlan(s,l.id),contact=l.contacts.find(c=>c.id===evidence.contactId),closed=l.stage==='First Trade'||['Disqualified','Closed Lost','Take Me Off the List'].includes(l.status);
   const gaps:string[]=[];if(!plan.nextStep&&!pending.some(protectedTask))gaps.push('Confirm the next agreed step');if(!next)gaps.push('Schedule a next action');if(!contact||!contactAllowed(s,l,contact))gaps.push('Review the contact');
   const restriction=leadRestriction(s,l,now,next||undefined);if(!closed&&restriction)gaps.push(restriction);
