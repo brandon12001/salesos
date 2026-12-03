@@ -10,9 +10,9 @@ const errors=[],lastFixtureEmail=new Map();let browser;
 async function context(){const c=await browser.newContext({permissions:['clipboard-read','clipboard-write'],viewport:{width:1440,height:1000}});await c.route('**/api/lead-research',async route=>{if(route.request().postDataJSON()?.mode==='budget-status')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({budget:{configured:true,remaining:100,allocated:0,revision:0,stopOn:'2099-01-01',expired:false,granted:0}})});if(route.request().postDataJSON()?.mode==='lusha-status')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({configured:false,remaining:null,searchCredits:1,maxPhoneCredits:5})});return route.fallback()});await c.route('**/*',route=>{const u=new URL(route.request().url());if(u.protocol.startsWith('http')&&u.hostname!=='127.0.0.1')throw Error('External network forbidden in reliability suite');return route.fallback()});return c}
 async function page(c){const p=await c.newPage();p.setDefaultTimeout(12000);p.on('pageerror',e=>errors.push(e.message));return p}
 async function saved(p){await p.getByRole('button',{name:'Saved to cloud',exact:true}).waitFor({timeout:25000})}
-async function signin(p,box){
+async function signin(p,box,preview=false){
  const prior=await fetch(mail+'/api/v1/mailbox/'+box).then(r=>r.json());const known=new Set(prior.map(m=>m.id));
- await p.goto(origin);await p.getByLabel('Sign-in email').fill(box+'@salesos.example');
+ await p.goto(preview?origin+'/?preview=commitments':origin);await p.getByLabel('Sign-in email').fill(box+'@salesos.example');
  // The local Auth fixture intentionally limits repeated email requests to 1s.
  // Faster CI browsers can reopen the same account sooner; respect that policy.
  const remaining=1200-(Date.now()-(lastFixtureEmail.get(box)||0));if(remaining>0)await new Promise(r=>setTimeout(r,remaining));
@@ -24,6 +24,13 @@ async function signin(p,box){
  const data=await fetch(mail+'/api/v1/mailbox/'+box+'/'+message.id).then(r=>r.json());
  const link=data.body.text.match(/http:\/\/127\.0\.0\.1:55421\/auth\/v1\/verify[^\s<>]+/)[0].replaceAll('&amp;','&');
  // Disposable local-mail fixture; never return or log its sign-in token.
+ if(preview){
+  const proof=p.getByLabel('Sign-in link or code'),open=p.getByRole('button',{name:'Open read-only workspace'});
+  await proof.fill('https://example.invalid/auth/v1/verify?type=magiclink&token=fake');await open.click();
+  await p.getByRole('alert').filter({hasText:'Use the sign-in link or code'}).waitFor();
+  await proof.fill(link);await open.click();await p.getByRole('heading',{name:'Next buyer commitments'}).waitFor();
+  return;
+ }
  await p.goto(link);await saved(p);
 }
 async function nav(p,name){if(await p.locator('.shell.is-collapsed').count()){if(await p.getByRole('button',{name:'Show navigation',exact:true}).count())await p.getByRole('button',{name:'Show navigation',exact:true}).click();else await p.locator('.manage-toolbar .icon-btn').click()}await p.locator('nav').getByRole('button',{name:new RegExp('^'+name)}).click()}
@@ -126,6 +133,7 @@ async function recoveryDownload(p,button,file){const pending=p.waitForEvent('dow
  await require('./focus_contact_repair.cjs')({a,saved,state,restore,nav,core});
  await require('./opportunities.cjs')({a,saved,state,restore,nav,core});
  await require('./opportunity_map.cjs')({a,saved,state,restore,nav,core,artifacts});
+ await require('./buyer_commitments.cjs')({a,state,saved,restore,nav,core,context,page,signin,mailbox:'reliability-a'});
  await require('./email_merge.cjs')({a,b,saved,state,restore,nav,core,artifacts,recoveryDownload});
  await require('./callback_retry.cjs')({a,saved,state,restore,nav,core});
  await require('./lusha_intake.cjs')({a,saved,state,restore,nav,core});

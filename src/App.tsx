@@ -18,7 +18,7 @@ import type {User} from '@supabase/supabase-js';
 import {cloud} from './lib/cloud';
 import {useCloudWorkspace} from './hooks/useCloudWorkspace';
 import {CloudSignIn,CloudGate,CloudPanel,SyncIndicator,useCloudAuth} from './components/CloudWorkspace';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
 import {core} from './lib/core';
 import {setIndustryFocus,setLeadIndustry,addIndustryCategory} from './lib/industryFocus';
 import {restoreLocal,persistLocal} from './lib/storage';
@@ -51,7 +51,13 @@ import type {Recommendation} from './lib/intelligence/types';
 type Tab='emailBatch'|'focus'|'opportunities'|'prospects'|'research'|'reserve'|'dupes'|'pipeline'|'tasks'|'resolution'|'insights'|'value'|'settings'|'history'|'salesforceContacts';
 type Modal={task:Task;preset:string;recommendation?:Recommendation}|null;
 const NAV:[Tab,string,string][]=[['focus','Focus Mode','bolt'],['emailBatch','Email batch','list'],['opportunities','Opportunities','target'],['prospects','Prospects','users'],['research','Lead Research','search'],['reserve','Lead Reserve','target'],['dupes','Dupe Queue','archive'],['salesforceContacts','Salesforce Lead Queue','users'],['pipeline','Pipeline','chart'],['tasks','Task Queue','list'],['history','Activity History','archive'],['resolution','Contact Resolution','search'],['insights','Buyer Intelligence','target'],['value','Pipeline Value','chart'],['settings','Settings','settings']];
+const CommitmentPreview=lazy(()=>import('./components/CommitmentPreview'));
 export default function App(){
+ if (__COMMITMENT_PREVIEW_BUILD__ || new URLSearchParams(window.location.search).get('preview')==='commitments')
+  return <Suspense fallback={<main role="status">Opening commitment preview…</main>}><CommitmentPreview/></Suspense>;
+ return <SalesWorkspace/>;
+}
+function SalesWorkspace(){
  const auth=useCloudAuth();
  if(cloud&&(auth.loading||!auth.session))return <CloudSignIn loading={auth.loading}/>;
  return <Workspace key={auth.session?.user.id||'browser'} user={auth.session?.user}/>;
