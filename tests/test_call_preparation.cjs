@@ -29,6 +29,27 @@ try{
  assert.match(researchBrief(old.s,old.l).takeaway,/mentions Canada.*payment/);
  assert.doesNotMatch(researchBrief(old.s,old.l).takeaway,/CAD|Canadian dollars|overseas markets/i);
  console.log('PASS: concise company evidence, cash balanced against a separate annual assessment, and no inferred FX from overseas sales');
+ const reviewed=fixture(), buyer=reviewed.l;
+ const hedgeRow=row(buyer.company,buyer.companyNumber,buyer.companyDomain,'The group reported currency forwards.');
+ const hedgeCsv=(status,evidence)=>csv([[...hedgeRow,status,evidence]]).replace(csv([]),csv([])+',"Hedging Status","Hedging Evidence"');
+ function applyHedge(status,evidence){
+  prep.applyCallPreparation(reviewed.s,prep.planCallPreparation(reviewed.s,hedgeCsv(status,evidence)),date);
+  return researchBrief(reviewed.s,buyer).hedge;
+ }
+ buyer.currenciesConfirmed='USD; EUR; CAD; GBP';buyer.potentialCurrencyPairs='NZD/GBP';
+ assert.deepEqual(researchBrief(reviewed.s,buyer).currencies,['USD','EUR','CAD','GBP']);
+ buyer.researchRationale='The group might use forwards. Its coffee futures hedge the commodity price.';
+ buyer.fx.products=['Spot'];assert.equal(researchBrief(reviewed.s,buyer).hedge.tone,'unknown');
+ assert.equal(applyHedge('group','The group reported currency forwards in its accounts.').label,'Group reported');
+ assert.equal(prep.planCallPreparation(reviewed.s,csv([hedgeRow])).changed,0,'legacy CSV retains reviewed evidence');
+ assert.equal(prep.planCallPreparation(reviewed.s,hedgeCsv('','')).changed,0,'unreviewed cells retain prior evidence');
+ assert.throws(()=>prep.planCallPreparation(reviewed.s,hedgeCsv('yes','')),/evidence/);
+ const negative=applyHedge('no','The buyer said the company only uses spot.');
+ assert.equal(negative.tone,'negative');assert.ok(negative.record.date && negative.record.source);
+ buyer.fx.products=['Forwards'];assert.equal(researchBrief(reviewed.s,buyer).hedge.label,'Check evidence');
+ assert.equal(applyHedge('unknown','').label,'Forwards');
+ buyer.fx.products=[];assert.equal(researchBrief(reviewed.s,buyer).hedge.mark,'?');
+ console.log('PASS: sourced hedge evidence, group scope, explicit negative, uncertainty, real discovery, conflicting evidence and legacy CSV preservation');
  const {s,l,r}=fixture(),before=clone(s),eligibility=core.reserveEligibility(s,r,60),decision=evaluate(s,date),plan=prep.planCallPreparation(s,csv([row(),row('Fictional Reserve Machinery Ltd','SC000123','machinery.example','Imports machinery from a German manufacturer.','Are supplier invoices in euros or sterling?')]));assert.equal(plan.changed,2);assert.deepEqual(clone(s),before);assert.equal(prep.applyCallPreparation(s,plan,date),2);assert.deepEqual(clone(s.leads),before.leads);assert.deepEqual(clone(s.tasks),before.tasks);assert.deepEqual(clone(s.activities),before.activities);assert.deepEqual(clone(s.settings),before.settings);assert.equal(core.reserveEligibility(s,r,60),eligibility);assert.equal(prep.callPreparation(s,l).fxClue,'');assert.equal(l.researchRationale,'Original scoring evidence remains available');assert.equal(l.callObjective,'Original scoring question');assert.equal(prep.callPreparation(s,r).question,'Are supplier invoices in euros or sterling?');assert.equal(prep.planCallPreparation(s,csv([row()])).changed,0);
  const after=evaluate(s,date);assert.deepEqual(after.recommendations.map(x=>[x.id,x.priority,x.components]),decision.recommendations.map(x=>[x.id,x.priority,x.components]));assert.equal(after.recommendations.find(x=>x.leadId===l.id).task.objective,'Do overseas clients pay your UK company?');
  const normal=core.normalize(clone(s));assert.deepEqual(clone(normal.meta.callPreparation),clone(s.meta.callPreparation));const cold=s.tasks.find(t=>t.leadId===l.id);assert.equal(prep.coldPreparation(s,l,cold).question,'Do overseas clients pay your UK company?');assert.equal(prep.coldPreparation(s,l,{...cold,isCommitment:true}),null);assert.equal(prep.coldPreparation(s,l,{...cold,type:'callback'}),null);assert.equal(prep.coldPreparation(s,{...l,readiness:4},cold),null);

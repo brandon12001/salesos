@@ -3,6 +3,7 @@ import {callPreparation} from './callPreparation';
 import {commercialSuitability} from './commercialSuitability';
 import {core} from './core';
 import {countrySections, recordedCountries} from './countryEvidence';
+import {hedgingSignal} from './hedgingEvidence';
 
 // Keep complete statements. Cutting a research paragraph at its first sentence
 // can remove a qualification about the payer, the entity or the currency.
@@ -18,15 +19,21 @@ function annualFx(state: State, lead: Lead) {
   const record = commercialSuitability(state, lead);
   if (core.commercialApproved(record)) {
     return record.classification === 'confirmed'
-      ? 'The research confirms at least £1m a year in currency exchange.'
-      : '£1m+ a year looks likely. The actual amount still needs confirming.';
+      ? {mark:'✓', tone:'positive', label:'£1m+ confirmed', detail:'The research confirms at least £1m a year in currency exchange.'}
+      : {mark:'~', tone:'partial', label:'£1m+ likely', detail:'£1m+ a year looks likely. The actual amount still needs confirming.'};
   }
   if (record.classification === 'below' && record.attested && record.basis === 'actual_fx'
     && record.evidence && record.source && core.validPastDate(record.sourceDate)
     && String(record.annualFxGBP ?? '').trim() && Number(record.annualFxGBP) >= 0 && Number(record.annualFxGBP) < 1_000_000) {
-    return 'The research puts annual currency exchange below £1m.';
+    return {mark:'↓', tone:'neutral', label:'Below £1m', detail:'The research puts annual currency exchange below £1m.'};
   }
-  return 'The research gives no confirmed annual amount.';
+  return {mark:'?', tone:'unknown', label:'Unknown', detail:'The research gives no confirmed annual amount.'};
+}
+
+const knownCodes = new Set(typeof Intl.supportedValuesOf === 'function' ? [...Intl.supportedValuesOf('currency'), 'CNH'] : 'GBP USD EUR CAD AUD NZD CHF JPY CNY CNH AED HKD SEK NOK DKK SGD PLN ZAR'.split(' '));
+function currencyCodes(value = '') {
+  const codes = [...new Set(value.trim().toUpperCase().split(/[\s,;/|·]+/).filter(Boolean))];
+  return codes.length && codes.every(code => knownCodes.has(code)) ? codes : [];
 }
 
 export function researchBrief(state: State, lead: Lead) {
@@ -41,10 +48,14 @@ export function researchBrief(state: State, lead: Lead) {
     : 'Check whether this business makes or receives payments in another currency.';
   const takeaway = prep && !rawClue.trim() ? noClue : shortNote(rawClue, 220) || evidence || fallback;
   const question = shortNote(prep?.question || lead.callObjective, 180) || discoveryQuestion;
+  const scale = annualFx(state, lead);
   return {
     takeaway,
     evidence: evidence && evidence !== takeaway ? evidence : '',
-    annualFx: annualFx(state, lead),
+    annualFx: scale.detail,
+    scale,
+    hedge: hedgingSignal(lead, prep?.hedging),
+    currencies: currencyCodes(lead.currenciesConfirmed),
     question,
     check: shortNote(lead.researchReviewFlag, 100),
   };
