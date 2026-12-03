@@ -1,13 +1,27 @@
 const assert=require('node:assert/strict'),cp=require('node:child_process'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const core=require('./core.cjs');global.window={SalesCore:core};
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'salesos-clarity-'));
-const args=['node_modules/typescript/bin/tsc','--target','es2022','--module','commonjs','--strict','--skipLibCheck','--outDir',dir,'--rootDir','src','src/lib/companyEnrichment.ts','src/lib/industryFocus.ts','src/lib/countryResearchList.ts'];
+const args=['node_modules/typescript/bin/tsc','--target','es2022','--module','commonjs','--strict','--skipLibCheck','--outDir',dir,'--rootDir','src','src/lib/companyEnrichment.ts','src/lib/companyDescription.ts','src/lib/industryFocus.ts','src/lib/countryResearchList.ts'];
 const compilation=cp.spawnSync(process.execPath,args,{encoding:'utf8'});
 if(compilation.status!==0)throw Error(compilation.stdout||compilation.stderr);
 const {planCompanyEnrichment,applyCompanyEnrichment,descriptionStamp,saveManualBusinessDescription}=require(path.join(dir,'lib/companyEnrichment.js'));
 const {industryForLead}=require(path.join(dir,'lib/industryFocus.js'));
 const {importLusha,parseCSV}=require(path.join(dir,'lib/importer.js'));
 const {missingCountryList,countryResearchPrompt}=require(path.join(dir,'lib/countryResearchList.js'));
+const {companyDescriptionParts}=require(path.join(dir,'lib/companyDescription.js'));
+{
+ const headline='Industrial control equipment supplier';
+ const details='Supplies control units to workshops in the UK and Ireland.';
+ assert.deepEqual(companyDescriptionParts(headline+'\r\n'+details+'\nExports spare parts.'),{headline,details:details+'\nExports spare parts.'});
+ assert.deepEqual(companyDescriptionParts(headline+' — '+details),{headline,details});
+ assert.deepEqual(companyDescriptionParts(headline+' supplying equipment to manufacturers in the UK and Ireland.'),{headline,details:'supplying equipment to manufacturers in the UK and Ireland.'});
+ assert.deepEqual(companyDescriptionParts(headline+'. FY2025 sales were £12.5m.'),{headline:headline+'.',details:'FY2025 sales were £12.5m.'});
+ assert.deepEqual(companyDescriptionParts(headline),{headline,details:''});
+ const prose='The company works with a variety of public and private sector customers across a number of markets.';
+ assert.deepEqual(companyDescriptionParts(prose,'Engineering services'),{headline:'Engineering services',details:prose});
+ assert.deepEqual(companyDescriptionParts(prose,'Other / Needs Classification'),{headline:'',details:prose});
+ assert.deepEqual(companyDescriptionParts('','Technology'),{headline:'',details:''});
+}
 function state(machinePool='active'){
  const s=core.newState();
  const recruit=core.createLead(s,{company:'Fictional Penta Recruitment Ltd',sector:'International recruitment',companyNumber:'00001234',companyDomain:'fictional-penta.example',contact:'Alex Example',mobile:'07700900121',email:'alex@example.invalid',opportunityScore:92,researchDate:'2026-11-15',researchRationale:'Original detailed recruiter research',researchSources:'Original source',crmClearance:'cleared',crmCheckedAt:core.today(),callObjective:'Original call objective',readiness:3,readinessEvidence:'Test buyer confirmed a need'});

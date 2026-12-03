@@ -10,7 +10,7 @@ The updated Business Clarity CSV (one row per contact) is uploaded in the browse
 4. Review unique-company counts, matched, changed, unmatched and conflicts, plus before/after examples. Preview is read-only.
 5. Keep optional "Also replace existing research rationale, call objective and hypothesis" OFF unless you want those three pieces of previously saved research text rewritten.
 6. Confirm the import and wait for the existing Saved to cloud indicator before closing the tab.
-7. In Focus and Prospects, the plain-English WHAT THIS COMPANY DOES one-liner is prominent. Countries are named when supported by research, and any potential currency pairs are labelled unverified.
+7. In the Business Description field, lead with a few words you can use on a call, such as **industrial pump distributor**. Put products, customers and markets on a second line in the same quoted CSV cell. Focus and Prospects display that line of detail in regular text below the company type. Countries are named when supported by research, and any potential currency pairs are labelled unverified.
 8. Manually edit descriptions from Focus or Prospect details if necessary. User corrections override later CSV imports.
 
 ## Scope and safeguards
