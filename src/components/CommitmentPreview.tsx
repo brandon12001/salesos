@@ -27,7 +27,7 @@ function ActionCard({r,state}:{r:Proposal;state:State}) {
     <div className="bc-compare">
       <section><h3>Current saved task</h3><strong>{saved?.title||'No pending task'}</strong>
         {saved&&<p>{person?.name||'No assigned contact'} · {date(saved.dueAt)} {saved.dueTime}</p>}</section>
-      <section><h3>Proposed action</h3><strong>{r.title}</strong><p>{r.status==='Recorded'?'Milestone complete':(r.owner==='Buyer'?r.contact.name:r.owner)+' owes the next move'}</p></section>
+      <section><h3>Proposed action</h3><strong>{r.title}</strong><p>{r.status==='Recorded'?'Milestone complete':r.owner==='You'?'You owe the next move':(r.owner==='Buyer'?r.contact.name:r.owner)+' owes the next move'}</p></section>
     </div>
     <dl className="bc-facts">
       <div><dt>Source or person who agreed</dt><dd>{r.madeBy}</dd></div>
