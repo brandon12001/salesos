@@ -1,0 +1,53 @@
+import type {Lead, State} from '../types';
+import {callPreparation} from './callPreparation';
+import {commercialSuitability} from './commercialSuitability';
+import {core} from './core';
+import {countrySections, recordedCountries} from './countryEvidence';
+
+// Keep complete statements. Cutting a research paragraph at its first sentence
+// can remove a qualification about the payer, the entity or the currency.
+function shortNote(value: string | undefined, limit: number) {
+  const text = value?.trim().replace(/\s+/g, ' ') || '';
+  return text.length <= limit ? text : '';
+}
+
+const noClue = 'No specific FX clue recorded — qualify it on the call.';
+const discoveryQuestion = 'Which payments, if any, does your team make or receive in another currency?';
+
+function annualFx(state: State, lead: Lead) {
+  const record = commercialSuitability(state, lead);
+  if (core.commercialApproved(record)) {
+    return record.classification === 'confirmed'
+      ? 'The research confirms at least £1m a year in currency exchange.'
+      : '£1m+ a year looks likely. The actual amount still needs confirming.';
+  }
+  if (record.classification === 'below' && record.attested && record.basis === 'actual_fx'
+    && record.evidence && record.source && core.validPastDate(record.sourceDate)
+    && String(record.annualFxGBP ?? '').trim() && Number(record.annualFxGBP) >= 0 && Number(record.annualFxGBP) < 1_000_000) {
+    return 'The research puts annual currency exchange below £1m.';
+  }
+  return 'The research gives no confirmed annual amount.';
+}
+
+export function researchBrief(state: State, lead: Lead) {
+  const prep = callPreparation(state, lead);
+  const context = countrySections(lead.internationalActivityEvidence || '').context;
+  const currencies = shortNote(lead.currenciesConfirmed, 50).replace(/;\s*/g, ', ');
+  const countries = shortNote(recordedCountries(lead.countriesMentioned), 70).replace(/;\s*/g, ', ');
+  const rawClue = prep ? prep.fxClue : lead.researchRationale;
+  const evidence = shortNote(prep?.internationalEvidence, 180) || shortNote(context, 180);
+  const fallback = currencies ? 'The research mentions ' + currencies + '. Check which currencies the team exchanges.'
+    : countries ? 'The research mentions ' + countries + '. The currency used for payments still needs checking.'
+    : 'Check whether this business makes or receives payments in another currency.';
+  const takeaway = prep && !rawClue.trim() ? noClue : shortNote(rawClue, 220) || evidence || fallback;
+  const question = shortNote(prep?.question || lead.callObjective, 180) || discoveryQuestion;
+  return {
+    takeaway,
+    evidence: evidence && evidence !== takeaway ? evidence : '',
+    annualFx: annualFx(state, lead),
+    question,
+    check: shortNote(lead.researchReviewFlag, 100),
+  };
+}
+
+export type ResearchBrief = ReturnType<typeof researchBrief>;

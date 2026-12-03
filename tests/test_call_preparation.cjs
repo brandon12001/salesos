@@ -1,6 +1,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),cp=require('node:child_process'),path=require('node:path'),os=require('node:os');
 const core=require('./core.cjs');global.window={SalesCore:core};const dir=fs.mkdtempSync(path.join(os.tmpdir(),'salesos-call-prep-'));
-const compile=cp.spawnSync(process.execPath,['node_modules/typescript/bin/tsc','--target','es2022','--module','commonjs','--strict','--skipLibCheck','--outDir',dir,'--rootDir','src','src/lib/callPreparation.ts','src/lib/intelligence/engine.ts'],{encoding:'utf8'});if(compile.status)throw Error(compile.stdout||compile.stderr);
+const compile=cp.spawnSync(process.execPath,['node_modules/typescript/bin/tsc','--target','es2022','--module','commonjs','--strict','--skipLibCheck','--outDir',dir,'--rootDir','src','src/lib/callPreparation.ts','src/lib/researchBrief.ts','src/lib/intelligence/engine.ts'],{encoding:'utf8'});if(compile.status)throw Error(compile.stdout||compile.stderr);
+const {researchBrief}=require(path.join(dir,'lib/researchBrief.js'));
 const prep=require(path.join(dir,'lib/callPreparation.js')),{evaluate}=require(path.join(dir,'lib/intelligence/engine.js'));
 const clone=x=>JSON.parse(JSON.stringify(x)),date=new Date();
 function fixture(){const s=core.newState();s.settings={...s.settings,intelligenceMode:1,intelligenceWorkStart:0,intelligenceWorkEnd:1440,intelligenceWorkDays:127};const l=core.createLead(s,{company:'Fictional Tilly Recruitment Ltd',companyNumber:'00000123',companyDomain:'tilly.example',contact:'Fictional Buyer',mobile:'07700900123',readiness:1,opportunityScore:85,researchDate:core.today(),researchRationale:'Original scoring evidence remains available',callObjective:'Original scoring question',researchHypothesis:'Original scoring hypothesis',internationalActivityEvidence:'Original international research',crmClearance:'cleared',crmCheckedAt:core.today()});const r=core.createLead(s,{company:'Fictional Reserve Machinery Ltd',companyNumber:'SC000123',companyDomain:'machinery.example',contact:'Fictional Reserve Buyer',mobile:'07700900124',leadPool:'reserve',opportunityScore:80,researchDate:core.today(),researchRationale:'Original reserve evidence',crmClearance:'cleared',crmCheckedAt:core.today()});return {s,l,r}}
@@ -8,6 +9,26 @@ const headers=['Company Name','Company Number','Company Domain','Research Ration
 const row=(name='Fictional Tilly Recruitment Ltd',number='00000123',domain='tilly.example',clue='',question='Do overseas clients pay your UK company?')=>[name,number,domain,clue,question,'','','https://fictional.example/research',core.today()];
 const csv=(rows)=>[headers,...rows].map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
 try{
+ const example=fixture(),studio=example.l;
+ const clue='The group locked in exchange rates on expected dollar sales last year.';
+ const fact='At year end the UK company held US dollars worth £4.2m.';
+ const ask='If a payment arrives late, what happens to the forward you booked for it?';
+ const sample=row(studio.company,studio.companyNumber,studio.companyDomain,clue,ask);
+ sample[6]=fact;
+ prep.applyCallPreparation(example.s,prep.planCallPreparation(example.s,csv([sample])),date);
+ const assessment={classification:'likely',basis:'cross_border_operations',attested:true,evidence:clue,source:'Fictional accounts',sourceDate:core.today(),reason:'Documented dollar hedging',annualFxGBP:''};
+ example.s.meta.commercialSuitability={version:1,records:{[studio.id]:assessment},events:[]};
+ const snapshot=clone(example.s),brief=researchBrief(example.s,studio);
+ assert.equal(brief.takeaway,clue);assert.equal(brief.evidence,fact);assert.equal(brief.question,ask);
+ assert.match(brief.annualFx,/likely.*needs confirming/);assert.doesNotMatch(brief.annualFx,/4\.2/);
+ assert.deepEqual(clone(example.s),snapshot);
+ assessment.classification='confirmed';assert.match(researchBrief(example.s,studio).annualFx,/no confirmed annual amount/);
+ assessment.basis='actual_fx';assessment.annualFxGBP='1700000';assert.match(researchBrief(example.s,studio).annualFx,/confirms at least £1m/);
+ const old=fixture();old.l.researchRationale='Sales in overseas markets. '.repeat(12)+'The business is paid in sterling.';
+ old.l.internationalActivityEvidence='';old.l.currenciesConfirmed='';old.l.countriesMentioned='Canada';
+ assert.match(researchBrief(old.s,old.l).takeaway,/mentions Canada.*payment/);
+ assert.doesNotMatch(researchBrief(old.s,old.l).takeaway,/CAD|Canadian dollars|overseas markets/i);
+ console.log('PASS: concise company evidence, cash balanced against a separate annual assessment, and no inferred FX from overseas sales');
  const {s,l,r}=fixture(),before=clone(s),eligibility=core.reserveEligibility(s,r,60),decision=evaluate(s,date),plan=prep.planCallPreparation(s,csv([row(),row('Fictional Reserve Machinery Ltd','SC000123','machinery.example','Imports machinery from a German manufacturer.','Are supplier invoices in euros or sterling?')]));assert.equal(plan.changed,2);assert.deepEqual(clone(s),before);assert.equal(prep.applyCallPreparation(s,plan,date),2);assert.deepEqual(clone(s.leads),before.leads);assert.deepEqual(clone(s.tasks),before.tasks);assert.deepEqual(clone(s.activities),before.activities);assert.deepEqual(clone(s.settings),before.settings);assert.equal(core.reserveEligibility(s,r,60),eligibility);assert.equal(prep.callPreparation(s,l).fxClue,'');assert.equal(l.researchRationale,'Original scoring evidence remains available');assert.equal(l.callObjective,'Original scoring question');assert.equal(prep.callPreparation(s,r).question,'Are supplier invoices in euros or sterling?');assert.equal(prep.planCallPreparation(s,csv([row()])).changed,0);
  const after=evaluate(s,date);assert.deepEqual(after.recommendations.map(x=>[x.id,x.priority,x.components]),decision.recommendations.map(x=>[x.id,x.priority,x.components]));assert.equal(after.recommendations.find(x=>x.leadId===l.id).task.objective,'Do overseas clients pay your UK company?');
  const normal=core.normalize(clone(s));assert.deepEqual(clone(normal.meta.callPreparation),clone(s.meta.callPreparation));const cold=s.tasks.find(t=>t.leadId===l.id);assert.equal(prep.coldPreparation(s,l,cold).question,'Do overseas clients pay your UK company?');assert.equal(prep.coldPreparation(s,l,{...cold,isCommitment:true}),null);assert.equal(prep.coldPreparation(s,l,{...cold,type:'callback'}),null);assert.equal(prep.coldPreparation(s,{...l,readiness:4},cold),null);

@@ -14,11 +14,13 @@ Preview is read-only and shows changed/skipped counts, sample clue/question pair
 
 ## Display and prioritisation
 
-Company identity shows the concise FX clue, or “No specific FX clue recorded — qualify it on the call.” when an imported clue is intentionally blank. Original research is still accessible in the collapsed research/verification context. Prospect details also shows the call-preparation question.
+Focus, prospect details and the first-call reserve card use the same short FX takeaway and question. In the call-ready CSV, write the conclusion in Research Rationale, give one supporting fact in International Activity Evidence and put a question you would say aloud in Original Call Objective. Attribute figures to the right company and period. A cash balance or overseas sales figure describes scale on its own terms. Annual FX comes from the separate reviewed commercial assessment.
+
+Opening **Research in brief** shows the supporting detail when available, the evidence for annual scale, and any short review instruction. **Full notes and sources** opens the underlying wording. A blank prepared clue stays explicit. Where older notes are too long, the brief uses a complete shorter observation or a neutral question about the recorded currencies or markets. The full qualification stays with its source text.
 
 At the user's request, a missing business description uses neutral copy, “No company description added yet.”, without the amber warning or an instruction to add one before calling. Missing text does not imply that a saved description failed verification.
 
-For uncommitted cold Prospecting calls at readiness Unassessed/1/2, Focus's objective and Intelligence's default relevance objective use the imported question. They do not rewrite stored tasks. Protected callbacks/meetings, later acquisition stages and engaged-buyer objectives retain their existing purposes. Intelligence commercial scores/components, readiness, scheduling and recommendation ranking are unchanged. Legacy records without preparation retain their existing display/objective.
+For uncommitted cold Prospecting calls at readiness Unassessed/1/2, Focus's objective and Intelligence's default relevance objective use the imported question. They do not rewrite stored tasks. Protected callbacks/meetings, later acquisition stages and engaged-buyer objectives retain their existing purposes. Intelligence commercial scores/components, readiness, scheduling and recommendation ranking are unchanged. Older records also use the short research view. A promised or later-stage objective takes priority over a cold question.
 
 ## Authorised production intake — 23 November 2026
 

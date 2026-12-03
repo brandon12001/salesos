@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import type {Lead,State} from '../types';
-import {callPreparation} from '../lib/callPreparation';
+import {callPreparation, type CallPreparation} from '../lib/callPreparation';
+import {researchBrief, type ResearchBrief} from '../lib/researchBrief';
 import {descriptionStamp} from '../lib/companyEnrichment';
 import {industryForLead,industryLabel} from '../lib/industryFocus';
 import {countrySections,findingLines,recordedCountries} from '../lib/countryEvidence';
@@ -22,9 +23,52 @@ function CountryEvidence({findings,sources}:{findings:string[];sources:string}){
  </details>;
 }
 
+function ResearchReview({lead, prep, brief, context}: {
+ lead: Lead; prep: CallPreparation | null; brief: ResearchBrief; context: string;
+}) {
+ const [notesOpen, setNotesOpen] = useState(false);
+ const notes = [
+  ['Scoring notes', lead.researchRationale],
+  ['Original question', lead.callObjective],
+  ['Research hypothesis', lead.researchHypothesis],
+  ['Prepared FX clue', prep?.fxClue],
+  ['Prepared question', prep?.question],
+  ['Possible FX need', prep?.hypothesis],
+  ['Call-preparation evidence', prep?.internationalEvidence],
+  ['International evidence', context],
+  ['Verification', lead.descriptionVerification],
+  ['Review note', lead.researchReviewFlag],
+ ] as const;
+ const seen = new Set<string>();
+ const uniqueNotes = notes.filter(([, value]) => {
+  const text = value?.trim().replace(/\s+/g, ' ');
+  if (!text || seen.has(text)) return false;
+  seen.add(text);
+  return true;
+ });
+ const sources = [...new Set([prep?.sources, lead.researchSources, lead.descriptionSources]
+  .flatMap(value => value?.split(/\n|;\s*(?=https?:\/\/)/i) || []).map(value => value.trim()).filter(Boolean))];
+ if (!uniqueNotes.length && !sources.length) return null;
+ return <details className="company-identity-evidence research-review">
+  <summary>Research in brief{lead.researchReviewFlag && ' · review flagged'}</summary>
+  <dl className="research-brief-facts">
+   {brief.evidence && <div><dt>Supporting detail</dt><dd>{brief.evidence}</dd></div>}
+   <div><dt>Annual FX</dt><dd>{brief.annualFx}</dd></div>
+   {brief.check && brief.check !== brief.evidence && <div><dt>To check</dt><dd>{brief.check}</dd></div>}
+  </dl>
+  <details className="research-notes" onToggle={event => setNotesOpen(event.currentTarget.open)}><summary>Full notes and sources</summary>
+   {notesOpen && uniqueNotes.map(([label, value]) => <p key={label}><strong>{label}</strong><br/>{value}</p>)}
+   {notesOpen && sources.map(value => {
+    const href = /^https?:\/\//i.test(value) ? websiteUrl(value) : null;
+    return <p key={value}>{href ? <a href={href} target="_blank" rel="noopener noreferrer">{value}</a> : value}</p>;
+   })}
+  </details>
+ </details>;
+}
+
 // Plain-English company identity shown in Focus and company details.
 // Currency pairs are expressly hypotheses unless a confirmed currency is recorded.
-export function CompanyIdentity({state,lead,onSave,showQuestion=true}:{showQuestion?:boolean;state:State;lead:Lead;onSave:(id:string,value:string,expected:string)=>string|void}){
+export function CompanyIdentity({state,lead,onSave,showQuestion=true,brief=researchBrief(state,lead)}:{showQuestion?:boolean;brief?:ResearchBrief;state:State;lead:Lead;onSave:(id:string,value:string,expected:string)=>string|void}){
  const prep=callPreparation(state,lead);
  const research=countrySections(lead.internationalActivityEvidence||'');
  const countries=recordedCountries(lead.countriesMentioned);
@@ -48,7 +92,10 @@ export function CompanyIdentity({state,lead,onSave,showQuestion=true}:{showQuest
    {lead.potentialCurrencyPairs&&<span><strong>Potential pairs (unverified):</strong> {lead.potentialCurrencyPairs}</span>}
   </div>
   <CountryEvidence findings={research.findings} sources={lead.descriptionSources||''}/>
-  {prep?<><p className="company-identity-fx"><strong>FX clue:</strong> {prep.fxClue||'No specific FX clue recorded — qualify it on the call.'}</p>{showQuestion&&<p className="company-identity-fx"><strong>Call-preparation question:</strong> {prep.question}</p>}</>:lead.researchRationale&&<p className="company-identity-fx"><strong>FX research:</strong> {lead.researchRationale}</p>}
-  {(prep||lead.researchReviewFlag||lead.descriptionVerification||research.context)&&<details className="company-identity-evidence"><summary>{lead.researchReviewFlag?'Research review recommended':'Research evidence and verification'}</summary>{prep&&<><p><strong>Original scoring research:</strong> {lead.researchRationale||'Not recorded'}</p>{lead.callObjective&&<p><strong>Original research question:</strong> {lead.callObjective}</p>}{lead.researchHypothesis&&<p><strong>Original hypothesis:</strong> {lead.researchHypothesis}</p>}{prep.hypothesis&&<p><strong>Call-preparation hypothesis (unverified):</strong> {prep.hypothesis}</p>}{prep.internationalEvidence&&<p><strong>Call-preparation international evidence:</strong> {prep.internationalEvidence}</p>}</>}{lead.descriptionVerification&&<p><strong>Description verification:</strong> {lead.descriptionVerification}</p>}{research.context&&<p><strong>International evidence:</strong> {research.context}</p>}{lead.researchReviewFlag&&<p><strong>Review note:</strong> {lead.researchReviewFlag}</p>}</details>}
+  {(prep || lead.researchRationale || research.context || lead.currenciesConfirmed) &&
+   <p className="company-identity-fx"><strong>FX takeaway</strong> {brief.takeaway}</p>}
+  {showQuestion && (prep || lead.callObjective) &&
+   <p className="company-identity-fx"><strong>Ask</strong> {brief.question}</p>}
+  <ResearchReview lead={lead} prep={prep} brief={brief} context={research.context}/>
  </section>;
 }
