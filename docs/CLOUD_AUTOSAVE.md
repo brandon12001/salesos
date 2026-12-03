@@ -1,5 +1,13 @@
 # SalesOS cloud autosave
 
+## Logging calls when the compressed cache is full
+
+A signed-in tab prepares an account-specific workspace snapshot in IndexedDB after it acquires the browser's single-writer lock. Normal saves continue to use the existing JSON and gzip formats. If both exceed the localStorage quota, SalesOS can replace the previous entry atomically with the changes from that durable snapshot, the cloud revision and the pending-save flag. Both pieces must be present before a call can advance. The next session checks the account and snapshot token before recovering offline edits. A missing or unreadable snapshot stops loading and preserves the stored entry for recovery.
+
+If the browser also blocks the smaller write, the call stays open and the page offers **Download unsaved change**. This JSON includes the rejected action. The regular Settings export contains the last accepted workspace. A successful retry of the same quick call outcome dismisses its recovery warning. After reloading an older affected tab, check Activity History before logging the outcome again. Keep browser storage intact throughout recovery.
+
+A compatible client is required to read checkpoint entries. The portable v3 JSON export and Supabase document format stay the same.
+
 ## Main account cache quota fix — 30 November 2026
 
 PR #41 fixed recovery-copy quota, but the user subsequently hit quota on the main account key itself. The synchronous durable outbox now retries an actual quota failure with a versioned, lossless gzip/base64 envelope at the same key. Once compressed, future writes and reloads retain that format. Legacy JSON caches are still read directly; cloud documents and downloadable JSON remain the original v3 structure. The atomic same-key replacement does not remove the existing outbox or any unrelated browser data. Actions still persist before UI/cloud advancement. If compressed storage also fails, the previous entry and form draft remain intact with an actionable error.

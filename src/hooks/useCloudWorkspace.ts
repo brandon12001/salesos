@@ -33,10 +33,11 @@ export function useCloudWorkspace(userId?:string){
     acquired=true;clearTimeout(lockTimer);
     void engine.start(navigator.onLine);
     await held;
+    await engine.settleStorage();
    }).catch(()=>{if(!cancelled&&!lockRequest.signal.aborted){clearTimeout(lockTimer);engine.blockForOtherTab()}});
   }else engine.blockForOtherTab();
   const online=()=>engine.setOnline(true),offline=()=>engine.setOnline(false);
-  const leaving=(e:BeforeUnloadEvent)=>{if(engine.getSnapshot().dirty){e.preventDefault();e.returnValue=''}};
+  const leaving=(e:BeforeUnloadEvent)=>{if(engine.getSnapshot().dirty||engine.getSnapshot().unsavedDocument){e.preventDefault();e.returnValue=''}};
   const refresh=()=>{
    // Do not replace data behind an unsaved form: its eventual save must check the old revision.
    if(engine.getSnapshot().dirty||canRefresh())void engine.reconcile();

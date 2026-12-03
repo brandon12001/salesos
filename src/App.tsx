@@ -17,7 +17,7 @@ import {applyCallPreparation} from './lib/callPreparation';
 import type {User} from '@supabase/supabase-js';
 import {cloud} from './lib/cloud';
 import {useCloudWorkspace} from './hooks/useCloudWorkspace';
-import {CloudSignIn,CloudGate,CloudPanel,SyncIndicator,useCloudAuth} from './components/CloudWorkspace';
+import {CloudSignIn,CloudGate,CloudPanel,UnsavedChangeBackup,SyncIndicator,useCloudAuth} from './components/CloudWorkspace';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {core} from './lib/core';
 import {setIndustryFocus,setLeadIndustry,addIndustryCategory} from './lib/industryFocus';
@@ -80,7 +80,7 @@ function Workspace({user}:{user?:User}){
  const [evidenceLead,setEvidenceLead]=useState<Lead|null>(null);
  const snoozeRecommendation=useRef<Recommendation|undefined>(undefined);
  useEffect(()=>{if(!toast)return;const id=setTimeout(()=>setToast(null),4000);return()=>clearTimeout(id)},[toast]);
- const commit=useCallback(<T,>(action:(draft:State)=>T,options:{replenish?:boolean;feedback?:boolean}={}):T=>{
+ const commit=useCallback(<T,>(action:(draft:State)=>T,options:{replenish?:boolean;feedback?:boolean;source?:string}={}):T=>{
    if(options.feedback)setFeedback(null);
    const before=engine?engine.getSnapshot().document:stateRef.current;const draft=structuredClone(before);const result=action(draft);
    if(result&&typeof result==='object'&&'error' in result&&result.error)throw new Error(String(result.error));
@@ -89,7 +89,7 @@ function Workspace({user}:{user?:User}){
    if(options.replenish!==false)core.autoReplenishReserve(draft);const violations=core.checkInvariants(draft) as string[];
    if(violations.length){throw new Error('Safety rule blocked save: '+violations.join('; '))}
    const event=options.feedback?executionFeedback(before,draft,new Date()):null;
-   if(engine)engine.change(draft);else persistLocal(draft);stateRef.current=draft;setState(draft);if(event)setFeedback(event);return result;
+   if(engine)engine.change(draft,options.source);else persistLocal(draft);stateRef.current=draft;setState(draft);if(event)setFeedback(event);return result;
  },[engine]);
  const [supplyDay,setSupplyDay]=useState(()=>core.today());
  useEffect(()=>{const timer=setInterval(()=>setSupplyDay(core.today()),60000);return()=>clearInterval(timer)},[]);
@@ -126,7 +126,7 @@ function Workspace({user}:{user?:User}){
     snoozeRecommendation.current=recommendation;setSnooze(t);return;
    }
    if(preset==='no_answer'||preset==='bad_number'){
-     try{const saved=commit(s=>{const before=structuredClone(s),task=recommendation?prepareAction(s,recommendation,new Date()):core.getTask(s,t.id);if(task)assertSupplyCallCurrent(s,task,new Date());assertPendingAction(s,task,new Date());const r=core.logCall(s,task,{outcome:preset});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());if(!r.error&&selectedQueue(s)!=='best')replenishCallSupply(s,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,false);message('');}catch(err){message((err as Error).message)}return;
+     try{const saved=commit(s=>{const before=structuredClone(s),task=recommendation?prepareAction(s,recommendation,new Date()):core.getTask(s,t.id);if(task)assertSupplyCallCurrent(s,task,new Date());assertPendingAction(s,task,new Date());const r=core.logCall(s,task,{outcome:preset});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());if(!r.error&&selectedQueue(s)!=='best')replenishCallSupply(s,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true,source:t.id+':'+preset});completeView(t,saved,false);message('');}catch(err){message((err as Error).message)}return;
    }
    if(preset==='complete'&&!['call','callback','deal','meeting','research'].includes(t.type)){
      try{const saved=commit(s=>{const before=structuredClone(s),task=recommendation?prepareAction(s,recommendation,new Date()):core.getTask(s,t.id);if(task)assertSupplyCallCurrent(s,task,new Date());assertPendingAction(s,task,new Date());const r=core.completeTask(s,task,{outcome:t.type==='email'?'Email sent (manually confirmed)':'Completed (manually confirmed)'});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,t.origin==='post_call');message('');}catch(err){message((err as Error).message)}return;
@@ -217,6 +217,7 @@ function Workspace({user}:{user?:User}){
   {fxLead&&<FXQuickDialog draftScope={user?.id} lead={core.getLead(state,fxLead.id)||fxLead} onClose={()=>setFxLead(null)} onSave={fx=>{const saved=updateFX(fxLead,fx);if(saved)setFxLead(null);return saved}}/>}
   {queueLead&&state.leads.some(l=>l.id===queueLead)&&<WorkQueueReview key={queueLead} state={state} lead={state.leads.find(l=>l.id===queueLead)!} onClose={()=>setQueueLead(null)} onCommercialSave={(value,expected)=>{try{commit(s=>saveCommercialSuitability(s,queueLead,value,expected,new Date()),{replenish:false});setQueueLead(null);message('Commercial suitability saved · discovery and sales history preserved.')}catch(e){return (e as Error).message}}} onSave={(value,expected)=>{try{commit(s=>recordQueueEvidence(s,queueLead,value,expected,new Date()),{replenish:false});setQueueLead(null);message('Queue evidence saved · readiness and schedules unchanged.')}catch(e){return (e as Error).message}}}/>}
   {readinessLead&&<ConfirmReadiness lead={core.getLead(state,readinessLead.id)||readinessLead} onClose={()=>setReadinessLead(null)} onSubmit={submitReadiness}/>}
+  {workspace?.snapshot.unsavedDocument&&<UnsavedChangeBackup engine={workspace.engine} snapshot={workspace.snapshot}/>}
   {toast&&<div className="toast" role="status">{toast.text}</div>}
  </div>;
 }
