@@ -2,10 +2,28 @@ import type {Activity, Lead, Task} from '../../types';
 import {normalized, type Evidence, type Observation, type Recipient, type Signal} from './model';
 import {timing} from './timing';
 
-export const stopCalling = /\b(?:stop (?:cold |marketing )?call(?:s|ing)|(?:do not|don't|never) (?:phone|call|ring)(?:\b| again)|(?:no more|no further) (?:phone )?calls|no (?:marketing|sales) calls|do[- ]not[- ]call|doesn't (?:buy|take (?:sales )?calls) (?:over|on) the phone)\b/i;
+const directStop = /\b(?:stop (?:cold |marketing |sales )?call(?:s|ing)|(?:do not|don't|never) (?:phone|call|ring)|(?:no more|no further) (?:(?:phone|sales|marketing) )?calls|no (?:marketing|sales) calls|do[- ]not[- ]call|doesn't (?:buy|take (?:sales )?calls) (?:over|on) the phone)\b/i;
+const reportedStop = /\b(?:(?:asked|told|requested)(?: (?:me|us))? (?:not to (?:call|phone|ring)|to stop (?:calling|phoning|ringing))|(?:no longer|doesn't|does not|don't|do not) wants? (?:to be (?:called|phoned)|(?:any |any more |further )?(?:phone |sales |marketing )?calls)|(?:remove|take) (?:me|us|him|her|them) (?:from|off) (?:your |the )?(?:calling|call|phone) list)\b/i;
+const temporaryLimit = /^(?:\s+(?:me|us|him|her|them|back|again|on this number))*[ ,]*(?:today|tomorrow|right now|this (?:morning|afternoon|week|month)|until|before|after|during|over lunch)\b/i;
+
+function phoneInstruction(words: string): 'stop'|'defer'|undefined {
+  const s=normalized(words), match=directStop.exec(s)||reportedStop.exec(s);
+  if (!match) return;
+  const before=s.slice(0,match.index);
+  if (/\b(?:didn't|did not|never) (?:ask|say|request|tell)\b[^.!?;]*$/.test(before) ||
+      /\b(?:i|we) (?:asked|told|requested)\b/.test(s.slice(0,match.index+match[0].length))) return;
+  return temporaryLimit.test(s.slice(match.index+match[0].length))?'defer':'stop';
+}
+
+export function phoneStopEvidence(words: string) {
+  return pieces(words).find(part=>phoneInstruction(part)==='stop');
+}
 const sentMail = /\b(?:i|we)(?:'ve| have)?\s+(?:already\s+)?(?:e-?mailed|sent (?:\w+\s+){0,3}(?:e-?mail|recap|comparison))\b|\b(?:e-?mail|recap) (?:was |has been )?(?:already )?sent\b/i;
 const positiveMail = /\b(?:ask(?:s|ed)?|request(?:s|ed)?|want(?:s|ed)?|promis(?:e|ed)|agree[d]?|said|can you|could you|please|i(?:'ll| will))\b.{0,55}\b(?:e-?mail|recap|summary|send (?:a |the |us |me )?(?:short |written )?(?:comparison|details|figures))\b|\b(?:e-?mail me|send me (?:an? |the )?(?:e-?mail|summary|comparison|recap))\b/i;
 const inboundCall = /\b(?:buyer|customer|they|he|she|[\p{L}-]+)\s*(?:'ll|'d|'s|will|would|agreed to|promised to)\s+(?:give (?:me|us) a call|call (?:me|us|back)|ring (?:me|us|back))\b/iu;
+const firstPersonCall = /\b(?:i|we)(?:'ll|'d| (?:will|would|promised to|agreed to))\s+(?:(?:call|ring|phone) (?:back|you|him|her|them)\b|give (?:you|him|her|them) a call\b)/i;
+const buyerQuote = /\b(?:buyer|client|customer|he|she|they)(?:\s+(?:said|replied|wrote|told (?:me|us)))?\s*(?:[, :]\s*["“']|:\s*)$/i;
+const standaloneEmail = /^(?:(?:the (?:buyer|customer|client)|they|he|she) (?:asked (?:me |us )?to |said[:,]?\s*)|(?:please|just) )*(?:e-?mail (?:me|us|him|her|them)|send (?:me|us|him|her|them) an? e-?mail)(?: please)?[.!?]*$/i;
 const outboundCall = /\b(?:call\s?back|callback|cb\b|call (?:me|him|her|them|us|again)|try (?:me |him |her |us )?(?:again|next|on |mon|tue|wed|thu|fri)|(?:suggested|asked|agreed|requested|wants?).{0,24}(?:reconnect|reach out|call)|reconnect(?:ing)? (?:in|around)|reach out in the new year)\b/i;
 const futureSuggestion = /\b(?:we could|i could|i might|might be worth|consider (?:calling|sending)|if (?:i|we) (?:call|send)|i (?:offered|suggested) to|should i|did not ask|didn't ask|did not request|didn't request|no need to (?:call|send)|no (?:call ?back|quote|email) (?:was )?(?:requested|required))\b/i;
 const conditionalTrade = /\b(?:price|quote)\b.{0,60}\b(?:when|if|on (?:our|the|their) next)\b.{0,35}\b(?:trade|payment|transfer)\b|\b(?:compar\w*|rate comp\b|benchmark)\b.{0,83}\b(?:next|upcoming|when|once)\b.{0,35}\b(?:trade|payment|deal)\b|\b(?:next|when|once)\b.{0,45}\b(?:trade|payment)\b.{0,65}\bcompar\w*/i;
@@ -38,7 +56,7 @@ function mentioned(lead: Lead, words: string): Recipient | undefined {
 
 export function relatedPerson(lead: Lead, words: string, speaker: Recipient): Recipient | undefined {
   // Direction matters. A mentioned colleague is never a substitute for an unattributed speaker.
-  const match = words.match(/(?:\b(?:speak|talk|reach out|referred me|referred us) to\s+|\b(?:call|email|contact)\s+(?!(?:me|us|him|her|back|again|in|for|on)\b))([\p{L}'’-]+(?:\s+[\p{Lu}][\p{L}'’-]+)?)|\b([\p{L}'’-]+)\s+(?:handles|owns|manages|deals with)\b/iu);
+  const match = words.match(/(?:\b(?:speak|talk|reach out|referred me|referred us) to\s+|\b(?:call|email|contact)\s+(?!(?:me|us|you|him|her|them|back|again|in|for|on)\b))([\p{L}'’-]+(?:\s+[\p{Lu}][\p{L}'’-]+)?)|\b([\p{L}'’-]+)\s+(?:handles|owns|manages|deals with)\b/iu);
   if (!match) return;
   const name=(match[1]||match[2]).split(/\s+(?:from|who|she|he|the|and|handles|for|at|in|on|of)\b/i)[0].trim();
   if (/^(?:he|she|they|i|we|buyer|someone|it|me|instead|because|explaining|asking|regarding|about|requested|to|with|later|finance|again|their|recipient|address|contact|was|sent|already|and|regarding|first|only|if|a|an|the|them|our|your|my|their|this|that|yourself)\b/i.test(name)) return;
@@ -69,9 +87,10 @@ export function observations(lead: Lead, activity: Activity, task?: Task): Obser
   for (const words of text) {
     const s=normalized(words), e=evidence(words), window=timing(words,activity.at);
     if (source==='Contact' || (source==='Task' && /snoozed|skipped|copied|exported|prepared/i.test(activity.outcome))) continue;
-    if (stopCalling.test(s)) add('stopCalls',e);
+    const phone=phoneInstruction(s);
+    if (phone) add(phone==='stop'?'stopCalls':'cancelCall',e);
     if (/\b(?:uses?|using|customer of|account with) (?:us already|lumon(?: already)?)\b/.test(s)) add('customerCheck',e);
-    if (/\b(?:no callback (?:was |is )?(?:date )?agreed|didn't agree (?:to |a )?call|do not call back)\b/.test(s)) {
+    if (!phone && /\b(?:no callback (?:was |is )?(?:date )?agreed|didn't agree (?:to |a )?call)\b/.test(s)) {
       add('cancelCall',e);
       continue;
     }
@@ -110,21 +129,27 @@ export function observations(lead: Lead, activity: Activity, task?: Task): Obser
     }
     if (/\b(?:buyer|customer|client|he|she|they)\s*(?:will|'ll|agreed to|promised to) (?:send|share|provide|forward|e-?mail)\b/.test(s)) add('buyerInfo',e,speaker,{window});
     if (!negative && positiveMail.test(s) && !/\b(?:buyer|he|she|they) (?:will|'ll|promised to) (?:e-?mail|send (?:a |the )?(?:recap|summary))\b/.test(s)) {
-      const emailInstead=/\binstead\b|\bemail only\b/.test(s);
+      const explicitSwitch=/\binstead\b|\bemail only\b/.test(s);
+      const emailInstead=explicitSwitch||standaloneEmail.test(s);
       const kind=emailInstead?'emailInstead':/\brecap|summary\b/.test(s)?'recap':'email';
-      add(kind,e,person||speaker,{window,author:/\bpromised|\bi(?:'ll| will)\b/.test(s)?'You':speaker.name,topic:mailSubject(words),replaces:/\binstead\b/.test(s)});
+      add(kind,e,person||speaker,{window,author:/\bpromised|\bi(?:'ll| will)\b/.test(s)?'You':speaker.name,topic:mailSubject(words),replaces:explicitSwitch});
     }
     if (/\b(?:text (?:me|him|her)|asked (?:me )?to text)\b/.test(s)) add('text',e);
-    if (!person && !/\b(?:email instead|no callback|stop calling|don't call|do not call|phone number)\b/.test(s)) {
-      const inbound=inboundCall.test(s) && !/\b(?:i|we|lumon) (?:will|would|'ll|promised|agreed)\b/.test(s);
-      if (inbound) add('buyerCall',e,speaker,{window});
+    if (!phone && !person && !/\b(?:email instead|no callback|stop calling|don't call|do not call|phone number)\b/.test(s)) {
+      const first=firstPersonCall.exec(s);
+      if (first && direct) {
+        const prefix=s.slice(0,first.index);
+        if (buyerQuote.test(prefix)) add('buyerCall',e,speaker,{window});
+        else if (/["“]\s*$/.test(prefix) && !/\b(?:i|we) (?:said|replied|wrote|told (?:him|her|them))\s*[,:]?\s*["“]\s*$/.test(prefix)) add('review',e,speaker,{author:'Speaker unconfirmed'});
+        else add('callback',e,speaker,{window,author:'You'});
+      } else if (inboundCall.test(s)) add('buyerCall',e,speaker,{window});
       else if (outboundCall.test(s) && !/\b(?:i called|call was|called today|left voicemail|attempted)\b/.test(s) && (direct||source==='Buyer Readiness'||source==='Opportunity'))
         add('callback',e,speaker,{window,replaces:/\binstead|reschedul|moved to\b/.test(s)});
     }
     if (/\b(?:wasn't|isn't|not) interested\b|\bno (?:central )?fx (?:anymore|requirement)\b/.test(s)) add('decline',e);
   }
   // The structured disposition is evidence when the note contains no different direction.
-  if (source==='Call' && activity.outcome==='Callback requested' && !futureSuggestion.test(activity.notes||'') && !result.some(x=>['callback','buyerCall','emailInstead','email','text','cancelCall','stopCalls','referral'].includes(x.kind)))
+  if (source==='Call' && activity.outcome==='Callback requested' && !futureSuggestion.test(activity.notes||'') && !result.some(x=>['callback','buyerCall','emailInstead','email','text','cancelCall','stopCalls','referral','review'].includes(x.kind)))
     add('callback',evidence(activity.notes||activity.outcome),speaker,{window:timing(activity.notes||'',activity.at)});
   return result;
 }

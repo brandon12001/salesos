@@ -5,7 +5,7 @@ import {compareContactRotations, localDate, protectedTask} from '../intelligence
 import {opportunityPlan, pendingOpportunityTasks} from '../opportunities';
 import {classifyWork, opportunityEvidence} from '../workQueues';
 import {evidenceTimeline} from './timeline';
-import {observations, recipientFor, relatedPerson, stopCalling} from './evidence';
+import {observations, recipientFor, relatedPerson, phoneStopEvidence} from './evidence';
 import {actions, normalized, type Evidence, type Filter, type Kind, type Observation, type Proposal, type Recipient, type Timing} from './model';
 import {slot} from './timing';
 
@@ -58,8 +58,11 @@ function deriveLead(s: State,l: Lead,history: Activity[],tasks: Task[],now: Date
   const items: Item[]=[];
   const reminders=new Map<string,Timing>(), attempted=new Map<string,Evidence>(), changes=new Map<string,Observation>();
   let engaged=false;
-  function drop(kinds: Kind[],person: Recipient) {
-    for (let i=items.length-1;i>=0;i--) if (kinds.includes(items[i].kind)&&same(items[i].person,person)) items.splice(i,1);
+  function drop(kinds: Kind[],person: Recipient,keepSource?: string) {
+    for (let i=items.length-1;i>=0;i--) {
+      const item=items[i];
+      if (kinds.includes(item.kind)&&same(item.person,person)&&!item.evidence.some(e=>e.id===keepSource)) items.splice(i,1);
+    }
   }
   function put(kind: Kind,o: Observation,extra: Partial<Item>={}) {
     // Separate promises with a different recipient, subject or independently agreed slot.
@@ -88,7 +91,7 @@ function deriveLead(s: State,l: Lead,history: Activity[],tasks: Task[],now: Date
     const p=o.recipient,id=keyOf(p);
     if (k==='price') drop(['referral'],p);
     if (k==='stopCalls'||k==='cancelCall'||k==='emailInstead') {
-      drop(['callback','retry','text'],p); changes.set(id,o);
+      drop(['callback','retry','text'],p,k==='emailInstead'&&!o.replaces?o.evidence.id:undefined); changes.set(id,o);
       if (k==='emailInstead') put('email',o);
       return;
     }
@@ -116,7 +119,13 @@ function deriveLead(s: State,l: Lead,history: Activity[],tasks: Task[],now: Date
       return;
     }
     if (k==='buyerCall') {drop(['callback','retry'],p);changes.set(id,o)}
-    if (k==='callback') {drop(['retry','text','buyerCall'],p);attempted.delete(id);changes.set(id,o)}
+    if (k==='callback') {
+      drop(['retry','text','buyerCall'],p);attempted.delete(id);changes.set(id,o);
+      if (o.author==='You') {
+        put(k,{...o,window:undefined},o.window?{reminder:o.window}:{});
+        return;
+      }
+    }
     if (k==='email'||k==='recap') {
       drop(['text'],p);
       if (items.some(i=>i.kind==='thread'&&same(i.person,p)&&i.evidence.some(e=>e.at>=o.evidence.at))) return;
@@ -255,6 +264,7 @@ function deriveLead(s: State,l: Lead,history: Activity[],tasks: Task[],now: Date
     if (i.kind==='appointmentReview'&&i.appointment?.type==='email') row.filter='Requested emails';
     if (i.kind==='appointmentReview'&&i.appointment?.type==='meeting') row.filter='Meetings';
     if (i.kind==='buyerCall') row.issue='Check whether the buyer returned the call before considering another dial.';
+    if (i.kind==='callback'&&i.author==='You'&&!i.window) row.title='Make the promised callback';
     if (i.kind==='email'&&i.topic==='signature') row.title='Check signature timing by email';
     if (i.kind==='email'&&i.topic==='comparison') row.title='Send the requested comparison by email';
     if (i.kind==='buyerReview'&&items.some(x=>isMail(x.kind)&&same(i.person,x.person))) row.issue='The buyer’s review follows delivery of the email.';
@@ -305,14 +315,17 @@ export function commitmentQueue(state: State, now: Date): Proposal[] {
   const tasks=grouped(state.tasks),stops=new Map<string,Evidence>();
   for (const l of state.leads) {
     for (const c of l.contacts) {
-      const pref=c.notes&&stopCalling.test(normalized(c.notes))?{at:'',source:'Contact preference',id:c.id,words:c.notes}:undefined;
+      const words=c.notes&&phoneStopEvidence(c.notes);
+      const pref=words?{at:'',source:'Contact preference',id:c.id,words}:undefined;
       if (pref) for (const key of identities(l,c)) stops.set(key,pref);
     }
     for (const a of events.get(l.id)||[]) {
-      if (!['Call','Email','Buyer Readiness'].includes(a.type)||!stopCalling.test(normalized([a.notes,a.followUpNotes].filter(Boolean).join(' ')))) continue;
+      if (!['Call','Email','Buyer Readiness'].includes(a.type)) continue;
+      const words=phoneStopEvidence([a.notes,a.followUpNotes].filter(Boolean).join('\n'));
+      if (!words) continue;
       const id=a.contactId===undefined?tasks.get(l.id)?.find(t=>t.id===a.taskId)?.contactId:a.contactId;
       const c=l.contacts.find(c=>c.id===id);
-      if (c) for (const key of identities(l,c)) stops.set(key,{at:a.at,source:'Contact preference',id:a.id,words:a.notes||a.followUpNotes||''});
+      if (c) for (const key of identities(l,c)) stops.set(key,{at:a.at,source:'Contact preference',id:a.id,words});
     }
   }
   return state.leads.flatMap(l=>deriveLead(state,l,events.get(l.id)||[],tasks.get(l.id)||[],now,stops))

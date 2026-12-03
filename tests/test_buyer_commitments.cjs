@@ -146,6 +146,49 @@ try {
     assert.equal(row.review.start,'2026-09-21');
     assert.deepEqual(kinds(filterCommitments([row],'Callbacks',true)),['callback']);
   });
+  run('a reported phone opt-out cancels a discretionary dial and follows that contact through re-import',()=>{
+    for (const note of ['They asked me not to call them again.','She told us to stop phoning her.','He no longer wants phone calls.','Please take me off your calling list.']) {
+      const f=fixture();f.event('Call me tomorrow.');f.event(note);
+      const appointment=f.task('callback','Protected callback',{isCommitment:true});
+      const copy=core.createLead(f.s,{company:'Fictional Harbour Branch',contact:'A. Field',mobile:'07700900012',crmClearance:'cleared',crmCheckedAt:day});
+      importLusha(f.s,'Company,Contact,Mobile\nFictional Harbour Branch,A. Field,07700900012');
+      const other=core.createLead(f.s,{company:'Fictional Inland Works',contact:'Sky Finch',mobile:'07700900099',crmClearance:'cleared',crmCheckedAt:day});
+      f.s.tasks.find(t=>t.leadId===other.id).dueAt=day;
+      const rows=replay(f);
+      const review=rows.find(r=>r.appointment?.id===appointment.id);
+      assert.equal(review?.kind,'appointmentReview',note);assert.ok(review.conflict.includes(note),note);
+      assert.ok(rows.filter(r=>r.contact.id===f.c.id).every(r=>r.channel!=='Phone'||r.status==='Blocked'),note);
+      assert.equal(rows.find(r=>r.leadId===copy.id)?.status,'Blocked',note);
+      assert.equal(rows.find(r=>r.leadId===other.id)?.status,'Due',note);
+    }
+    const temporary=fixture();
+    temporary.event('Please do not call me today. Please call me on 18 September instead.');
+    const [next]=replay(temporary);assert.equal(next.kind,'callback');assert.equal(next.status,'Upcoming');
+    assert.equal(next.buyerWindow.start,'2026-09-18');assert.equal(next.restriction,undefined);
+  });
+  run('seller promises, attributed buyer quotes and unattributed quotes keep the right owner and timing',()=>{
+    for (const note of ["I'll call back tomorrow.",'I said I would call them back tomorrow.',"We’ll phone you back tomorrow."]) {
+      const f=fixture();f.event(note);const [r]=replay(f);
+      assert.equal(r.kind,'callback',note);assert.equal(r.madeBy,'You');assert.equal(r.owner,'You');
+      assert.equal(r.title,'Make the promised callback');assert.equal(r.review.start,day);assert.equal(r.buyerWindow,undefined);
+    }
+    for (const note of ['The buyer said: “I’ll call you back tomorrow.”',"She'll call me back tomorrow."]) {
+      const f=fixture();f.event(note);const [r]=replay(f);
+      assert.equal(r.kind,'buyerCall',note);assert.equal(r.owner,'Buyer');assert.equal(r.buyerWindow.start,day);assert.equal(r.review,undefined);
+    }
+    const unknown=fixture();unknown.event('“I’ll call back tomorrow.”',{outcome:'Callback requested'});
+    const [r]=replay(unknown);assert.equal(r.kind,'review');assert.equal(r.madeBy,'Speaker unconfirmed');
+  });
+  run('a later standalone email instruction replaces an old dial while additional promises and protected slots survive',()=>{
+    const f=fixture();f.event('Please call me on 18 September.');f.event('Please email me.');
+    const appointment=f.task('callback','Protected callback',{isCommitment:true,dueAt:'2026-09-18'});
+    const rows=replay(f);assert.deepEqual(kinds(rows),['appointmentReview','email']);
+    assert.match(rows.find(r=>r.appointment?.id===appointment.id).conflict,/Please email me/);
+    const together=fixture();together.event('Call me on 18 September. Email me.');
+    assert.deepEqual(kinds(replay(together)),['callback','email']);
+    const addition=fixture();addition.event('Please call me on 18 September.');addition.event('Please email me the invoice as well.');
+    assert.deepEqual(kinds(replay(addition)),['callback','email']);
+  });
   run('a later edit adds new evidence without re-dating older statements or reviving an old promise',()=>{
     const f=fixture(),a=f.event('Please call me tomorrow. I already emailed her.',{at:'2026-09-10T08:00:00Z'});
     a.editHistory=[{id:'fictional-edit',at:'2026-09-15T17:00:00Z',before:{notes:'Please call me tomorrow.'},after:{notes:a.notes}}];
