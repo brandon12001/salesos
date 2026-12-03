@@ -5,7 +5,7 @@ import {commercialPurpose} from '../workQueues';
 import type {Lead,State,Task} from '../../types';
 import type {Decision,Recommendation} from './types';
 import {RULE_VERSION} from './types';
-import {ageDays,attemptsSinceEngagement,commercialFor,dateAge,evidenceFor,intelligenceData,isDue,localDate,momentumFor,protectedTask} from './evidence';
+import {ageDays,attemptsSinceEngagement,commercialFor,compareContactRotations,dateAge,evidenceFor,intelligenceData,isDue,localDate,momentumFor,protectedTask} from './evidence';
 import {channel,leadRestriction,taskRestriction} from './eligibility';
 
 const bound=(x:number,min=0,max=100)=>Math.min(max,Math.max(min,Number.isFinite(x)?x:min));
@@ -17,6 +17,7 @@ function effort(t:Task){return t.type==='meeting'?30:t.type==='deal'?12:t.type==
 function purpose(s:State,l:Lead,t:Task,now:Date){
  const e=evidenceFor(s,l),attempts=attemptsSinceEngagement(s,l,now).length;
  if(protectedTask(t))return {rule:'promise',title:t.title,objective:t.objective||'Deliver the agreed action before proposing another step',success:t.successCriteria||'The promise is delivered and the buyer confirms the next step',reason:'This agreed action is due; its schedule takes precedence over every speculative opportunity.'};
+ if(t.origin==='contact_rotation')return {rule:'contact-rotation',title:t.title,objective:t.objective,success:t.successCriteria,reason:t.description};
  const callback=callbackRetryContext(s,l,t);if(callback)return callback;
  if(t.origin==='repair'||t.type==='research')return {rule:'contact-repair',title:t.title,objective:'Identify the relevant finance decision-maker and verify a permitted channel',success:'A usable channel and the correct responsibility are established',reason:'Contact information needs repair before further outreach.'};
  if(['manual','progression','commitment','post_call'].includes(t.origin)&&(t.objective||t.description))return {rule:'recorded-next-step',title:t.title,objective:t.objective||t.description,success:t.successCriteria||'Deliver the recorded step and confirm the next buyer milestone',reason:'A specific next step is already recorded; it takes precedence over a generic approach.'};
@@ -54,7 +55,7 @@ function virtualTask(s:State,l:Lead,type:Task['type'],now:Date,source?:Task):Tas
 export function compareRecommendations(a:Recommendation,b:Recommendation){
  if(a.protected!==b.protected)return a.protected?-1:1;
  if(a.protected){const date=a.task.dueAt.localeCompare(b.task.dueAt)||(a.task.dueTime||'23:59').localeCompare(b.task.dueTime||'23:59');if(date)return date;}
- return b.priority-a.priority||a.task.dueAt.localeCompare(b.task.dueAt)||a.id.localeCompare(b.id);
+ return compareContactRotations(a.task,b.task)||b.priority-a.priority||a.task.dueAt.localeCompare(b.task.dueAt)||a.id.localeCompare(b.id);
 }
 export function evaluate(s:State,now:Date):Decision{
  const recommendations:Recommendation[]=[],blocked:Decision['blocked']=[],tasksByLead=new Map<string,Task[]>();

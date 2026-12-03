@@ -12,7 +12,7 @@ This file supplements `PRODUCT_SPEC.md` with expected event handling. The existi
 
 | Outcome | Log | What happens next | What should NOT happen |
 |---|---|---|---|
-| No answer | One-click attempt, timestamp | Advance appropriate prospecting cadence, suggest another window, next task | Don't request FX/readiness form; don't automatically advance readiness |
+| No answer | One-click attempt, timestamp | On a routine prospecting call, show the next eligible MD, CEO, CFO, FD or Head of Finance at that company on a different usable number. After one pass, resume the normal cadence. Promised callbacks stay with the person who requested them | Don't request FX/readiness form; don't automatically advance readiness |
 | Gatekeeper | Actual gatekeeper info | Research/appropriate follow-up | Don't claim decision-maker engaged |
 | Connected, meaningful | Notes, optionally FX discovery, readiness evidence | Pause obsolete cold steps; create objective-based next action | Don't blindly resume cold cadence |
 | Promised callback | Explicit date/time, contact, reason | Priority commitment task; exact promise respected | Don't cancel during stage change |

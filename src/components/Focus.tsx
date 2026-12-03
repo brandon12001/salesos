@@ -43,7 +43,10 @@ export function Focus({onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDes
   return()=>{observer.disconnect();root.style.removeProperty('--focus-bottom-height')};
  },[]);
  const enabled=state.settings.intelligenceMode===1,industry=industryFocusConfig(state);
- const [clockTick,refreshClock]=useState(0),[preferredId,setPreferredId]=useState(''),[callImportOpen,setCallImportOpen]=useState(false);
+ const [clockTick,refreshClock]=useState(0),[preference,setPreference]=useState({id:'',activityCount:0}),[callImportOpen,setCallImportOpen]=useState(false);
+ // An explicit alternative applies until the next recorded activity produces a new next action.
+ const setPreferredId=(id:string)=>setPreference({id,activityCount:state.activities.length});
+ const preferredId=preference.activityCount===state.activities.length?preference.id:'';
  const now=useMemo(()=>new Date(),[state,clockTick]);
  const {kpi,minuteGoal,callable,reserveReady}=useMemo(()=>{
   const kpi=callKpi(state,now),reserveTotal=kpi.active?reserveCallCandidates(state,now).length:0;

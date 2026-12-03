@@ -133,3 +133,5 @@ const futureCall=C.addTask(callsOnly,callLead,'call','Fictional future call',C.a
 assert.equal(C.nextTask(callsOnly,{callBlock:true}),null,'mode does not pull future calls forward');
 assert.equal(futureCall.dueAt,C.addDays(C.today(),1));
 console.log('COLD CALL MODE PASS: strict filtering, empty queue, due promises and unchanged schedules/history');
+
+require('./test_contact_rotation.cjs');

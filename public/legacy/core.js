@@ -264,9 +264,124 @@
     }
     return null;
   }
-  function supersededOutreach(s,t){return !t.isCommitment&&t.type!=='callback'&&(['sequence','followup','callback_retry'].includes(t.origin)||!!callbackSource(s,t))}
+  // Keep this list aligned with the exact titles accepted by seniorRoles.ts.
+  // The title restriction applies to the next colleague, not the original caller.
+  const rotationTitles=new Map([
+    ['cfo',0],['chief financial officer',0],['fd',1],['finance director',1],['financial director',1],
+    ['director of finance',1],['head of finance',2],['md',3],['managing director',3],['ceo',4],['chief executive officer',4]
+  ]);
+  const rotationRole=c=>rotationTitles.get(companyKey(String(c?.title||'').normalize('NFKC')).replace(/\./g,''));
+  function rotationAccountReason(s,l,day){
+    if(!active(l)||l.readiness>2||commercialProtectedLead(s,l)||
+       ['opportunity','qualified'].includes(s.meta?.workQueues?.records?.[l.id]?.category))
+      return 'This account is outside routine prospecting.';
+    const clearance=l.crmCheckedAt;
+    if(l.crmClearance!=='cleared'||!clearance||addCalendarMonths(clearance,0)!==clearance||clearance>day||daysBetween(day,clearance)>30)
+      return 'A current Salesforce clearance is required for contact rotation.';
+    if(isSuppressed(s,l)||!commercialAutoEligible(s,l))return 'This company is held or excluded from prospecting.';
+    const timing=s.intelligence?.timing?.[l.id];
+    if(timing&&(timing.notBefore&&day<timing.notBefore||timing.notAfter&&day>timing.notAfter))return 'Outside this company’s contact dates.';
+    if(s.tasks.some(t=>t.leadId===l.id&&t.status==='pending'&&
+       (t.isCommitment||['callback','meeting','deal'].includes(t.type)||t.origin==='opportunity'||t.origin==='answered_review'||
+        t.origin==='repair'&&/^Referred to\b/i.test(t.description)||callbackSource(s,t))))
+      return 'An agreed follow-up or referral already defines the next action.';
+    return '';
+  }
+  // Use the recorded attempts, including after a reload or a snooze across midnight.
+  function rotationHistory(s,l,root,day){
+    const people=new Set(),names=new Set(),numbers=new Set(),last=new Map();
+    const tasks=new Map(s.tasks.map(t=>[t.id,t])),leads=new Map(s.leads.map(x=>[x.id,x]));
+    for(const a of s.activities){
+      if(a.type!=='Call')continue;
+      const same=a.leadId===l.id,task=tasks.get(a.taskId),cid=a.contactId||task?.contactId;
+      if(same&&cid&&a.at>(last.get(cid)||''))last.set(cid,a.at);
+      if(!(same&&a.at>=root.completedAt)&&today(new Date(a.at))!==day)continue;
+      const person=getContact(leads.get(a.leadId),cid);
+      if(same&&cid){people.add(cid);if(person?.name)names.add(companyKey(person.name))}
+      const number=person?.methods.find(m=>m.id===task?.methodId)||anyPhone(person);
+      if(number)numbers.add(phoneDial(number.value));
+    }
+    for(const row of s.meta?.callLogImports?.records||[]){
+      if(row.date!==day)continue;
+      if(row.number)numbers.add(phoneDial(row.number));
+      if(row.leadId===l.id&&row.contactId)people.add(row.contactId);
+    }
+    return {people,names,numbers,last};
+  }
+  function rotationPhone(s,l,c,history,methodId){
+    if(!canContact(c)||!String(c.name||'').trim()||rotationRole(c)===undefined||isSuppressed(s,l,c)||
+       history.people.has(c.id)||history.names.has(companyKey(c.name)))return null;
+    if(s.suppression.some(x=>x.scope==='contact'&&x.email&&c.methods.some(m=>m.kind==='email'&&companyKey(m.value)===companyKey(x.email))))return null;
+    for(const kind of ['mobile','phone']){
+      const m=c.methods.find(m=>m.kind===kind&&(!methodId||m.id===methodId)&&['valid','unverified'].includes(m.status)&&!m.doNotCall&&
+        /^\+?[1-9]\d{7,14}$/.test(phoneDial(m.value))&&!history.numbers.has(phoneDial(m.value))&&
+        !s.suppression.some(x=>x.scope==='contact'&&x.phone&&phoneDial(x.phone)===phoneDial(m.value)));
+      if(m)return m;
+    }
+    return null;
+  }
+  function rotationTaskReason(s,l,t,now=new Date()){
+    if(t.origin!=='contact_rotation')return '';
+    const day=today(now),hold=rotationAccountReason(s,l,day);
+    if(hold)return hold;
+    const root=getTask(s,t.rotationRootTaskId),source=getTask(s,t.rotationSourceTaskId);
+    if(!root?.completedAt||root.leadId!==l.id||source?.leadId!==l.id||source.status!=='completed'||
+       !s.activities.some(a=>a.taskId===source.id&&a.type==='Call'&&(a.callOutcome==='no_answer'||a.outcome==='No answer')))
+      return 'The unanswered call that started this handoff is unavailable.';
+    const person=getContact(l,t.contactId);
+    return person&&t.methodId&&rotationPhone(s,l,person,rotationHistory(s,l,root,day),t.methodId)?'':'This colleague or number is no longer available for this pass.';
+  }
+  function scheduleNextColleague(s,l,finished,attempt){
+    const day=today(),root=finished.origin==='contact_rotation'?getTask(s,finished.rotationRootTaskId):finished;
+    if(!root?.completedAt||!attempt?.contactId||rotationAccountReason(s,l,day))return false;
+    const history=rotationHistory(s,l,root,day);
+    const pendingCalls=s.tasks.filter(t=>t.leadId===l.id&&t.status==='pending'&&t.type==='call');
+    const inProgress=pendingCalls.find(t=>t.origin==='contact_rotation'&&!rotationTaskReason(s,l,t));
+    if(inProgress){
+      if(finished.origin==='sequence')inProgress.rotationSequenceIndex=finished.stepIndex;
+      return true;
+    }
+    const deferred=new Set(s.activities.filter(a=>a.leadId===l.id&&a.type==='Task'&&['Snoozed','Skipped to next working day'].includes(a.outcome)).map(a=>a.taskId));
+    const candidates=[];
+    for(const c of l.contacts){
+      const method=rotationPhone(s,l,c,history);
+      if(!method)continue;
+      const existing=pendingCalls.find(t=>(t.contactId||preferredContact(l,'call')?.id)===c.id);
+      if(existing&&(existing.dueTime||deferred.has(existing.id)&&existing.dueAt>day||
+        !['sequence','followup','contact_rotation','repair_followup'].includes(existing.origin)))continue;
+      candidates.push({c,method,existing});
+    }
+    candidates.sort((a,b)=>Number(!!b.existing)-Number(!!a.existing)||
+      (history.last.get(a.c.id)||'').localeCompare(history.last.get(b.c.id)||'')||rotationRole(a.c)-rotationRole(b.c)||a.c.id.localeCompare(b.c.id));
+    const next=candidates[0];if(!next)return false;
+    const {c,method,existing}=next;
+    const title='Call '+c.name+' · '+l.company;
+    const description='The call to '+(getContact(l,attempt.contactId)?.name||'the previous contact')+' went unanswered. Try '+c.name+' on their own number.';
+    const dedupeKey='rotation:'+root.id+':'+c.id;
+    const task=existing||addTask(s,l,'call',title,day,{origin:'contact_rotation',contactId:c.id,methodId:method.id,dedupeKey});
+    if(!task)return false;
+    // If the existing call was the company's sequence step, resume it once the pass ends.
+    const sequenceIndex=existing?.origin==='sequence'?existing.stepIndex:finished.rotationSequenceIndex;
+    Object.assign(task,{origin:'contact_rotation',title,description,dedupeKey,contactId:c.id,methodId:method.id,dueAt:day,dueTime:'',
+      rotationAt:attempt.at,rotationSourceTaskId:finished.id,rotationRootTaskId:root.id});
+    if(Number.isInteger(sequenceIndex))task.rotationSequenceIndex=sequenceIndex;
+    return true;
+  }
+  function resumeMissedCall(s,l,t,c){
+    const root=t.origin==='contact_rotation'?getTask(s,t.rotationRootTaskId)||t:t;
+    if(Number.isInteger(t.rotationSequenceIndex))return nextSequence(s,l,{stepIndex:t.rotationSequenceIndex});
+    if(root.origin==='sequence')return nextSequence(s,l,root);
+    const pending=s.tasks.filter(x=>x.leadId===l.id&&x.status==='pending');
+    // Supplemental calls leave their original email/LinkedIn task in place.
+    if(root.dedupeKey?.startsWith('call-supply:')&&pending.some(x=>x.id===root.dedupeKey.slice('call-supply:'.length)&&!x.isCommitment&&['email','linkedin_connect','linkedin_message'].includes(x.type)&&['sequence','followup'].includes(x.origin)))return;
+    if(active(l)&&!(t.origin==='contact_rotation'&&pending.some(x=>x.type==='call'||x.type==='callback'))){
+      addTask(s,l,'call','Retry contact — vary call time',businessAdd(today(),2),{origin:'followup',contactId:root.contactId||s.activities.find(a=>a.type==='Call'&&a.taskId===root.id)?.contactId||c?.id||null,objective:'Establish contact',dedupeKey:'retry:'+l.id+':'+root.id});
+    }
+  }
+  function supersededOutreach(s,t){return !t.isCommitment&&t.type!=='callback'&&(['sequence','followup','callback_retry','contact_rotation'].includes(t.origin)||!!callbackSource(s,t))}
   function logCall(s,t,opts={}){
     const l=getLead(s,t?.leadId);if(!l||!t||t.status!=='pending')return {error:'Task no longer pending.'};
+    const rotationBlock=rotationTaskReason(s,l,t);if(rotationBlock)return {error:rotationBlock};
     let c=getContact(l,opts.contactId||t.contactId)||preferredContact(l,'call')||l.contacts[0]||null;
     const outcome=String(opts.outcome||'no_answer');
     const readinessOutcome=['connected','callback','meeting_booked'].includes(outcome);
@@ -290,10 +405,10 @@
         cancelTasks(s,l,x=>!x.isCommitment&&x.type==='call'&&x.contactId===c?.id&&!!callbackSource(s,x),'Superseded by the next requested-callback attempt');
         const retry=addTask(s,l,'call','Retry requested callback',businessAdd(today(),2),{origin:'callback_retry',contactId:c?.id||null,methodId:t.methodId||null,description:`Follow up the callback recorded for ${callback.dueAt}${callback.dueTime?' '+callback.dueTime:''}. ${callback.description||''}`.trim(),objective:'Reconnect about the previously agreed callback and confirm the next step',successCriteria:'Record the actual outcome and agree the next action if the contact is reached',dedupeKey:`retry:${l.id}:${t.id}`});
         const attempt=s.activities.slice().reverse().find(a=>a.type==='Call'&&a.taskId===t.id);if(retry&&attempt)retry.sourceActivityIds=[attempt.id];
-      }else if(t.origin==='sequence')nextSequence(s,l,t);
-      // A supplemental call keeps its original routine channel as the next step;
-      // it must not start a second, unbounded call-only retry chain.
-      else if(active(l)&&!(t.dedupeKey?.startsWith('call-supply:')&&s.tasks.some(x=>x.id===t.dedupeKey.slice('call-supply:'.length)&&x.status==='pending'&&!x.isCommitment&&['email','linkedin_connect','linkedin_message'].includes(x.type)&&['sequence','followup'].includes(x.origin))))addTask(s,l,'call','Retry contact — vary call time',businessAdd(today(),2),{origin:'followup',contactId:c?.id||null,objective:'Establish contact',dedupeKey:`retry:${l.id}:${t.id}`});
+      }else{
+        const attempt=s.activities[s.activities.length-1];
+        if(outcome!=='no_answer'||!scheduleNextColleague(s,l,t,attempt))resumeMissedCall(s,l,t,c);
+      }
     }else if(outcome==='wrong_person'||outcome==='left_company'){
       if(c){c.roleStatus=outcome==='left_company'?'left_company':'not_responsible';if(outcome==='left_company')c.active=false}
       cancelTasks(s,l,x=>supersededOutreach(s,x)&&x.contactId===c?.id,'Contact not relevant');
@@ -440,7 +555,7 @@
     return '';
   }
   function isEligibleTask(s,t){if(t.status!=='pending')return false;if(!t.leadId)return true;
-    const l=getLead(s,t.leadId);if(!l||l.leadPool==='reserve'||isSuppressed(s,l))return false;
+    const l=getLead(s,t.leadId);if(!l||l.leadPool==='reserve'||isSuppressed(s,l)||rotationTaskReason(s,l,t))return false;
     if(l.status==='Negative Nurture'){if(t.type!=='review'&&!t.isCommitment)return false}
     else if(!active(l))return false;
     let c=t.contactId?getContact(l,t.contactId):null;
@@ -682,5 +797,5 @@
   }
   function normalize(v){if(v?.version===2)return migrateV2(v);if(!v||v.version!==3||!Array.isArray(v.leads))return null;let s=newState();s={...s,...v,version:3,settings:{...DEFAULT_SETTINGS,...v.settings},sequence:Array.isArray(v.sequence)&&v.sequence.length?v.sequence:copy(STEPS),leads:v.leads.map(buildLead),tasks:Array.isArray(v.tasks)?v.tasks:[],activities:Array.isArray(v.activities)?v.activities:[],readinessHistory:Array.isArray(v.readinessHistory)?v.readinessHistory:[],milestoneHistory:Array.isArray(v.milestoneHistory)?v.milestoneHistory:[],suppression:Array.isArray(v.suppression)?v.suppression:[]};return s}
   function checkInvariants(s){const errors=[];for(const l of s.leads){if(!STAGES.includes(l.stage))errors.push('Invalid pipeline stage');if(!STATUSES.includes(l.status))errors.push('Invalid outcome status');if(l.readiness!==null&&(!Number.isInteger(l.readiness)||l.readiness<1||l.readiness>8))errors.push('Invalid Buyer Readiness');if(l.leadPool==='reserve'&&s.tasks.some(t=>t.leadId===l.id&&t.status==='pending'))errors.push('Reserved prospect has pending sales tasks');if(l.status==='Take Me Off the List'&&pending(s).some(t=>t.leadId===l.id))errors.push('Suppressed lead has actionable tasks')}return errors}
-  return {commercialAssessment,commercialProtectedLead,commercialApproved,commercialAutoEligible,commercialProspectingReason,smallBusiness,callbackSource,KEY,OLD_KEY,STAGES,READINESS,STATUSES,STEPS,DEFAULT_SETTINGS,NEXT_MILESTONES,OBJECTIVES,STAGE_TASK,STAGE_PROB,uid,today,addDays,businessAdd,addCalendarMonths,validPastDate,daysBetween,phoneDial,companyKey,num,clamp,newState,buildLead,buildContact,method,getLead,getTask,getContact,methods,bestMethod,anyPhone,canContact,preferredContact,isSuppressed,log,reward,cancelTasks,active,addTask,addRepair,createSequenceStep,startSequence,nextSequence,stageTask,advanceStage,setReadiness,addSuppression,changeStatus,createLead,addContact,addMethod,invalidateMethod,markCompleted,scheduleCallback,logCall,completeTask,snoozeTask,skipTask,resolveContact,isDue,potentialForLead,pipelineValue,isEligibleTask,taskTier,taskScore,pending,due,nextTask,xpStats,activityToday,insights,leadSupply,reserveEligibility,reserveRank,reserveReviewDue,reclaimReviewDate,dupeQueue,dupeState,reviewReserveCRM,logReclaimRequest,recordReclaimDecision,activateReserve,autoReplenishReserve,updateFX,migrateV2,normalize,checkInvariants};
+  return {commercialAssessment,commercialProtectedLead,commercialApproved,commercialAutoEligible,commercialProspectingReason,smallBusiness,callbackSource,rotationTaskReason,KEY,OLD_KEY,STAGES,READINESS,STATUSES,STEPS,DEFAULT_SETTINGS,NEXT_MILESTONES,OBJECTIVES,STAGE_TASK,STAGE_PROB,uid,today,addDays,businessAdd,addCalendarMonths,validPastDate,daysBetween,phoneDial,companyKey,num,clamp,newState,buildLead,buildContact,method,getLead,getTask,getContact,methods,bestMethod,anyPhone,canContact,preferredContact,isSuppressed,log,reward,cancelTasks,active,addTask,addRepair,createSequenceStep,startSequence,nextSequence,stageTask,advanceStage,setReadiness,addSuppression,changeStatus,createLead,addContact,addMethod,invalidateMethod,markCompleted,scheduleCallback,logCall,completeTask,snoozeTask,skipTask,resolveContact,isDue,potentialForLead,pipelineValue,isEligibleTask,taskTier,taskScore,pending,due,nextTask,xpStats,activityToday,insights,leadSupply,reserveEligibility,reserveRank,reserveReviewDue,reclaimReviewDate,dupeQueue,dupeState,reviewReserveCRM,logReclaimRequest,recordReclaimDecision,activateReserve,autoReplenishReserve,updateFX,migrateV2,normalize,checkInvariants};
 });
