@@ -138,6 +138,14 @@ try {
     const g=fixture();g.event('Do not phone me again.');g.task('callback','Calendar call',{isCommitment:true});
     assert.ok(replay(g).every(r=>r.channel!=='Phone'||r.status==='Blocked'));
   });
+  run('a later personal reminder cannot hide a callback due to the buyer in Best Leads',()=>{
+    const f=fixture();
+    f.event('Please call me on 16 September. My reminder is 21 September.');
+    const [row]=replay(f);
+    assert.equal(row.status,'Due');assert.equal(row.buyerWindow.start,day);
+    assert.equal(row.review.start,'2026-09-21');
+    assert.deepEqual(kinds(filterCommitments([row],'Callbacks',true)),['callback']);
+  });
   run('a later edit adds new evidence without re-dating older statements or reviving an old promise',()=>{
     const f=fixture(),a=f.event('Please call me tomorrow. I already emailed her.',{at:'2026-09-10T08:00:00Z'});
     a.editHistory=[{id:'fictional-edit',at:'2026-09-15T17:00:00Z',before:{notes:'Please call me tomorrow.'},after:{notes:a.notes}}];

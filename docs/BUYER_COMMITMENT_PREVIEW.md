@@ -11,6 +11,8 @@ Open **Buyer commitments** in Focus Mode or **Preview buyer commitments** in Opp
 
 The preview shows the saved task alongside each proposal. Open **Source reference** to locate the supporting entry. Call evidence is the seller’s recorded wording. Buyer timing, the seller’s reminder and protected appointments have separate fields. A future window, waiting buyer, expired clearance or disputed appointment has an explicit status. Filters and Best Leads operate on the same ranked results in both views.
 
+For cloud access, choose **Email sign-in link** with your existing SalesOS email. Copy the link from that email into the **Sign-in link or code** field on the preview. Completing sign-in in the same tab keeps the workspace read-only even if the account’s normal email redirect points to production. The two public client settings for this PR are scoped to its branch and consumed only in the read-only build.
+
 ## From call to recommendation
 
 1. The call dialog passes the outcome to `App`. Its normal save runs `core.logCall`, which logs the activity, completes the dial and handles retries, appointments and generic progression. A positive response or booked meeting also goes through `captureCallOpportunity`. Edits to the call and its follow-up note are recorded through `saveActivityDetails`.

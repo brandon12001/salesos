@@ -16,15 +16,15 @@ export function useCloudAuth(){
  },[]);
  return {session,loading};
 }
-export function CloudSignIn({loading=false,preview=false}:{loading?:boolean;preview?:boolean}){
+export function CloudSignIn({loading=false}:{loading?:boolean}){
  const [email,setEmail]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  async function signIn(e:FormEvent){
   e.preventDefault();if(!cloud)return;setBusy(true);setMessage('');
-  try{const {error}=await cloud.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:preview?window.location.origin+'/?preview=commitments&view='+(new URLSearchParams(window.location.search).get('view')==='opportunities'?'opportunities':'focus'):window.location.origin+'/'}});if(error)throw error;setMessage('Check your email for the sign-in link. Open it in the browser where you want to use SalesOS.')}
+  try{const {error}=await cloud.auth.signInWithOtp({email:email.trim(),options:{emailRedirectTo:window.location.origin+'/'}});if(error)throw error;setMessage('Check your email for the sign-in link. Open it in the browser where you want to use SalesOS.')}
   catch(e){setMessage((e as Error).message)}finally{setBusy(false)}
  }
  const [guest]=useState(restoreLocal);
- return <main className="cloud-gate"><section className="panel stack"><span className="eyebrow">SALESOS</span><h1>{loading?'Opening your workspace…':'Sign in to SalesOS'}</h1><p>{preview?'Read your saved workspace to compare buyer commitments.':'Private records, automatically saved across your devices.'}</p>{!loading&&<><form className="stack" onSubmit={e=>void signIn(e)}><label className="field">Email<input aria-label="Sign-in email" type="email" autoComplete="email" value={email} required onChange={e=>setEmail(e.target.value)}/></label><button className="btn primary" disabled={busy}>{busy?'Sending…':'Email sign-in link'}</button></form>{message&&<p role="status">{message}</p>}{preview&&<><a href="?preview=commitments&amp;demo=1">Try with fictional records</a><a href="?preview=commitments&amp;source=backup">Preview a saved JSON backup</a></>}{!preview&&(hasRecords(guest)||localStorage.getItem(core.KEY)||localStorage.getItem(core.OLD_KEY))&&<><p className="hint">Existing browser records are preserved. You can migrate them after signing in.</p><button className="btn secondary" onClick={()=>download('SalesOS_browser_backup.json',JSON.stringify(guest,null,2))}>Back up existing browser records</button></>}</>}</section></main>;
+ return <main className="cloud-gate"><section className="panel stack"><span className="eyebrow">SALESOS</span><h1>{loading?'Opening your workspace…':'Sign in to SalesOS'}</h1><p>Private records, automatically saved across your devices.</p>{!loading&&<><form className="stack" onSubmit={e=>void signIn(e)}><label className="field">Email<input aria-label="Sign-in email" type="email" autoComplete="email" value={email} required onChange={e=>setEmail(e.target.value)}/></label><button className="btn primary" disabled={busy}>{busy?'Sending…':'Email sign-in link'}</button></form>{message&&<p role="status">{message}</p>}{(hasRecords(guest)||localStorage.getItem(core.KEY)||localStorage.getItem(core.OLD_KEY))&&<><p className="hint">Existing browser records are preserved. You can migrate them after signing in.</p><button className="btn secondary" onClick={()=>download('SalesOS_browser_backup.json',JSON.stringify(guest,null,2))}>Back up existing browser records</button></>}</>}</section></main>;
 }
 export function syncLabel(snapshot:SyncSnapshot){
  if(snapshot.status==='saved')return 'Saved to cloud';

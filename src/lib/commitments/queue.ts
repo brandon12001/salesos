@@ -284,12 +284,14 @@ function deriveLead(s: State,l: Lead,history: Activity[],tasks: Task[],now: Date
 function rank(r: Proposal,now: Date) {
   const today=localDate(now),clock=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
   const later=(w?: Timing)=>!!w?.start&&(w.start>today||(w.start===today&&!!w.time&&w.time>clock));
+  const schedule=(r.appointment && slot(r.appointment.dueAt,r.appointment.dueTime)) ||
+    (r.buyerWindow?.start ? r.buyerWindow : r.review);
   if (r.restriction&&r.owner!=='Buyer') {r.status='Blocked';r.rank=10}
   else if (r.conflict) {r.status='Review';r.rank=2}
   else if (terminal(r.kind)) {r.status='Recorded';r.rank=11}
   else if (r.owner==='Buyer') {r.status=r.review&&!later(r.review)?'Review due':'Waiting';r.rank=r.status==='Review due'?4:8}
   else if (r.kind==='price'||r.kind==='instructed') r.rank=0;
-  else if (later(r.buyerWindow)||later(r.review)) {r.status='Upcoming';r.rank=7}
+  else if (later(schedule)) {r.status='Upcoming';r.rank=7}
   else if (r.kind==='meeting'||r.appointment) r.rank=0;
   else if (isMail(r.kind)&&!r.issue?.startsWith('A sent email was recorded')||r.kind==='callback') r.rank=1;
   else if (r.issue?.startsWith('A sent email was recorded')) {r.status='Review';r.rank=3}

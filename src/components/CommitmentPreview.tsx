@@ -1,12 +1,12 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useState, type FormEvent} from 'react';
 import type {State} from '../types';
-import {cloud} from '../lib/cloud';
+import {cloud, cloudUrl} from '../lib/cloud';
 import {workspaceRemote} from '../lib/workspaceRemote';
 import {parseBackup, restoreLocal} from '../lib/storage';
 import {exampleWorkspace} from '../lib/commitments/example';
 import {commitmentQueue, filterCommitments} from '../lib/commitments/queue';
 import {filters, type Filter, type Proposal, type Timing} from '../lib/commitments/model';
-import {CloudSignIn, useCloudAuth} from './CloudWorkspace';
+import {useCloudAuth} from './CloudWorkspace';
 import './CommitmentPreview.css';
 
 type View = 'focus' | 'opportunities';
@@ -27,7 +27,7 @@ function ActionCard({r,state}:{r:Proposal;state:State}) {
     <div className="bc-compare">
       <section><h3>Current saved task</h3><strong>{saved?.title||'No pending task'}</strong>
         {saved&&<p>{person?.name||'No assigned contact'} · {date(saved.dueAt)} {saved.dueTime}</p>}</section>
-      <section><h3>Proposed action</h3><strong>{r.title}</strong><p>{r.owner==='Buyer'?r.contact.name:r.owner} owes the next move</p></section>
+      <section><h3>Proposed action</h3><strong>{r.title}</strong><p>{r.status==='Recorded'?'Milestone complete':(r.owner==='Buyer'?r.contact.name:r.owner)+' owes the next move'}</p></section>
     </div>
     <dl className="bc-facts">
       <div><dt>Source or person who agreed</dt><dd>{r.madeBy}</dd></div>
@@ -96,9 +96,63 @@ function Snapshot({userId,initialView}:{userId?:string;initialView:View}) {
   return <CommitmentBoard state={data.state} source={data.source} initialView={initialView}/>;
 }
 
+function SampleLinks() {
+  return <><a href="?preview=commitments&amp;demo=1">Try with fictional records</a><a href="?preview=commitments&amp;source=backup">Preview a saved JSON backup</a></>;
+}
+
+function PreviewSignIn({view}:{view:View}) {
+  const [email,setEmail]=useState(''),[verification,setVerification]=useState('');
+  const [requested,setRequested]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!cloud||!cloudUrl||busy) return;
+    setBusy(true);setError('');
+    try {
+      if (!requested) {
+        const response=await cloud.auth.signInWithOtp({email:email.trim(),options:{
+          shouldCreateUser:false,emailRedirectTo:location.origin+'/?preview=commitments&view='+view,
+        }});
+        if (response.error) throw response.error;
+        setRequested(true);
+        return;
+      }
+      // Redeem the emailed proof on this origin even when the Auth site's default redirect is production.
+      const value=verification.trim();
+      let proof: {email:string;token:string;type:'email'} | {token_hash:string;type:'email'|'magiclink'};
+      if (/^\d{6,10}$/.test(value)) proof={email:email.trim(),token:value,type:'email'};
+      else {
+        const link=URL.canParse(value)?new URL(value):null;
+        const token=link?.searchParams.get('token')||link?.searchParams.get('token_hash');
+        const type=link?.searchParams.get('type');
+        if (!link||link.origin!==new URL(cloudUrl).origin||link.pathname!=='/auth/v1/verify'||
+          !token||(type!=='email'&&type!=='magiclink')) throw Error('Use the sign-in link or code from the SalesOS email.');
+        proof={token_hash:token,type};
+      }
+      const response=await cloud.auth.verifyOtp(proof);
+      if (response.error) throw response.error;
+      setVerification('');
+    } catch (e) {setError(e instanceof Error?e.message:'Sign-in failed. Request a fresh link and try again.')}
+    finally {setBusy(false)}
+  }
+  return <main className="cloud-gate"><section className="panel stack">
+    <span className="eyebrow">SalesOS · Read-only preview</span><h1>Sign in to SalesOS</h1>
+    <form className="stack" onSubmit={submit}>
+      {requested ? <>
+        <p role="status">Check your email. Copy the SalesOS sign-in link and paste it here, or enter the email code.</p>
+        <label className="field">Sign-in link or code<input type="password" autoComplete="one-time-code" value={verification} required onChange={e=>setVerification(e.target.value)}/></label>
+      </> : <label className="field">Sign-in email<input type="email" autoComplete="email" value={email} required onChange={e=>setEmail(e.target.value)}/></label>}
+      <button className="btn primary" disabled={busy}>{requested?'Open read-only workspace':'Email sign-in link'}</button>
+      {requested&&<button type="button" className="btn secondary" disabled={busy} onClick={()=>{setRequested(false);setError('');setVerification('')}}>Request a new link</button>}
+      {error&&<p role="alert">{error}</p>}
+    </form><SampleLinks/>
+  </section></main>;
+}
+
 function LivePreview({view}:{view:View}) {
   const auth=useCloudAuth();
-  if (cloud&&(auth.loading||!auth.session)) return <CloudSignIn loading={auth.loading} preview/>;
+  if (__COMMITMENT_PREVIEW_BUILD__&&!cloud) return <main className="bc-body"><h1>Cloud preview unavailable</h1><SampleLinks/></main>;
+  if (cloud&&auth.loading) return <main className="bc-body" role="status">Opening your workspace…</main>;
+  if (cloud&&!auth.session) return <PreviewSignIn view={view}/>;
   return <Snapshot key={auth.session?.user.id||'local'} userId={auth.session?.user.id} initialView={view}/>;
 }
 

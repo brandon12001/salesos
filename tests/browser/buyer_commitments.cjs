@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict');
 
-module.exports=async({a,state,saved,restore,nav,core})=>{
+module.exports=async({a,state,saved,restore,nav,core,context,page,signin,mailbox})=>{
   const fixture=core.newState(),today=core.today();
   const l=core.createLead(fixture,{company:'Fictional Tide Dial Ltd',contact:'Avery Prism',mobile:'07700900111',email:'avery@example.invalid',crmClearance:'cleared',crmCheckedAt:today});
   const task=fixture.tasks[0];
@@ -17,6 +17,14 @@ module.exports=async({a,state,saved,restore,nav,core})=>{
   }
   a.on('request',observe);
   try {
+    const separate=await context();
+    try {
+      const signedOut=await page(separate);
+      signedOut.on('request',observe);
+      await signin(signedOut,mailbox,true);
+      await signedOut.getByRole('article',{name:'Action for Fictional Tide Dial Ltd'}).waitFor();
+      assert.ok(signedOut.url().includes('preview=commitments'));
+    } finally {await separate.close()}
     await a.getByRole('link',{name:'Buyer commitments',exact:true}).click();
     const title=a.getByRole('heading',{name:'Next buyer commitments'});
     await title.waitFor();
