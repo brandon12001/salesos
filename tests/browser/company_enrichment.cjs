@@ -15,6 +15,10 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await restore(a,s);
  await nav(a,'Focus Mode');
  const summary=a.getByRole('region',{name:'Company business summary'});
+ const openCountryContext=async()=>{
+  if(!await summary.locator('.company-identity-chips').isVisible())await summary.locator('.research-review > summary').click();
+ };
+ await openCountryContext();
  await summary.getByText('Countries mentioned: No countries mentioned',{exact:true}).waitFor();
  assert.equal((await state(a)).leads[0].countriesMentioned,'','viewing an empty country field must leave it empty');
  await summary.getByRole('button',{name:'Open research list'}).click();
@@ -52,7 +56,7 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await a.getByText('WHAT THIS COMPANY DOES',{exact:true}).waitFor();
  assert.equal(await summary.locator('.company-identity-description strong').textContent(),headline);
  assert.equal(await summary.locator('.company-identity-detail').textContent(),detail);
- await summary.getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
+ await openCountryContext();await summary.getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
  await nav(a,'Prospects');
  await a.getByRole('button',{name:'Missing countries',exact:true}).click();
  await research.getByText('No companies need country research.').waitFor();
@@ -60,6 +64,7 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await a.keyboard.press('Escape');await research.waitFor({state:'hidden'});
  await a.getByText('Fictional Business Recruiter Ltd',{exact:true}).first().click();
  const drawer=a.getByRole('dialog',{name:'Prospect details'});
+ await drawer.locator('.research-review > summary').click();
  assert.equal(await drawer.locator('.company-identity-description strong').textContent(),headline);
  assert.equal(await drawer.locator('.company-identity-detail').textContent(),detail);
  await a.getByRole('dialog',{name:'Prospect details'}).getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
@@ -75,7 +80,7 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  a.once('dialog',dialog=>void dialog.accept());
  await a.getByRole('button',{name:'Update 1 matched company profiles'}).click();await saved(a);
  await a.reload();await saved(a);await nav(a,'Focus Mode');
- await summary.getByText('Countries mentioned: Germany; UK; France',{exact:true}).waitFor();
+ await openCountryContext();await summary.getByText('Countries mentioned: Germany; UK; France',{exact:true}).waitFor();
  await summary.getByText('Country evidence · Planned expansion',{exact:true}).click();
  for(const label of ['Evidence entity: Fictional Parent plc','Evidence strength: Direct company announcement','Reviewed: 2026-11-01','Source finding: The parent announced a French office.','Commercial hypothesis: Ask who will fund the office.'])await summary.getByText(label,{exact:true}).waitFor();
  assert.equal(await summary.getByRole('link',{name:'example.invalid'}).getAttribute('href'),'https://example.invalid/plan');

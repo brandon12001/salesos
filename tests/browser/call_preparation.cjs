@@ -10,9 +10,10 @@ module.exports=async function({a,b,other,saved,state,restore,nav,core,artifacts,
  await restore(a,s);await nav(a,'Focus Mode');await a.locator('.focus-who').filter({hasText:lead.company}).waitFor();await a.getByText('No company description added yet.',{exact:true}).waitFor();await saved(a);const before=await state(a);await nav(a,'Settings');const panel=a.getByRole('region',{name:'Call-ready preparation import'});await panel.getByLabel('Call-ready CSV').setInputFiles({name:'fictional-call-prep.csv',mimeType:'text/csv',buffer:Buffer.from(text)});await panel.getByText('Call-preparation preview — nothing saved yet',{exact:true}).waitFor();assert.deepEqual(await state(a),before);a.once('dialog',d=>d.dismiss());await panel.getByRole('button',{name:'Apply 2 call-preparation updates',exact:true}).click();assert.deepEqual(await state(a),before);
  await a.evaluate(()=>{window.prepOriginalSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k.startsWith('salesos.account.v1.'))throw Error('Fictional call-prep quota');return window.prepOriginalSet.call(this,k,v)}});a.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'Apply 2 call-preparation updates',exact:true}).click();await panel.getByRole('alert').waitFor();assert.deepEqual(await state(a),before);await a.evaluate(()=>{Storage.prototype.setItem=window.prepOriginalSet;delete window.prepOriginalSet});a.once('dialog',d=>d.accept());await panel.getByRole('button',{name:'Apply 2 call-preparation updates',exact:true}).click();await saved(a);
  let after=await state(a);assert.deepEqual(after.leads,before.leads);assert.deepEqual(after.tasks,before.tasks);assert.deepEqual(after.activities,before.activities);assert.deepEqual(after.settings,before.settings);assert.equal(core.reserveEligibility(after,after.leads.find(l=>l.id===reserve.id),60),'');assert.equal(after.meta.callPreparation.companies[lead.id].fxClue,'');
- await nav(a,'Focus Mode');await a.locator('.company-identity-fx').filter({hasText:'No specific FX clue recorded — qualify it on the call.'}).waitFor();await a.getByText('Do overseas clients pay your UK company?',{exact:true}).waitFor();assert.equal(await a.getByText('Original long scoring evidence must remain',{exact:true}).isVisible(),false);await a.getByRole('button',{name:'Copy number',exact:true}).click();assert.deepEqual((await state(a)).activities,before.activities);
+ await nav(a,'Focus Mode');await a.locator('.call-signals').getByText('Unconfirmed',{exact:true}).waitFor();await a.getByText('Do overseas clients pay your UK company?',{exact:true}).waitFor();assert.equal(await a.getByText('Original long scoring evidence must remain',{exact:true}).isVisible(),false);await a.getByRole('button',{name:'Copy number',exact:true}).click();assert.deepEqual((await state(a)).activities,before.activities);
  const beforeReading=await state(a),review=a.locator('.research-review');
  await review.getByText('Research in brief',{exact:true}).click();
+ await review.getByText('No specific FX clue recorded — qualify it on the call.',{exact:true}).waitFor();
  await review.getByText('The research gives no confirmed annual amount.',{exact:true}).waitFor();
  assert.equal(await review.getByText('Original long scoring evidence must remain',{exact:false}).isVisible(),false);
  await review.getByText('Full notes and sources',{exact:true}).click();
@@ -21,7 +22,7 @@ module.exports=async function({a,b,other,saved,state,restore,nav,core,artifacts,
  assert.deepEqual(await state(a),beforeReading,'Reading either level must leave the saved workspace intact');
  await review.getByText('Research in brief',{exact:true}).click();
  await a.reload();await saved(a);await a.getByText('Do overseas clients pay your UK company?',{exact:true}).waitFor();
- await nav(a,'Prospects');await a.getByText(lead.company,{exact:true}).click();const drawer=a.getByRole('dialog',{name:'Prospect details'});await drawer.getByText('Do overseas clients pay your UK company?',{exact:false}).waitFor();await drawer.getByRole('button',{name:'Close',exact:true}).click();await nav(a,'Settings');const backup=await recoveryDownload(a,'Export full JSON backup','call-preparation-backup.json');await restore(other,backup);await other.locator('.company-identity-fx').filter({hasText:'No specific FX clue recorded — qualify it on the call.'}).waitFor();await saved(other);assert.deepEqual((await state(other)).meta.callPreparation,backup.meta.callPreparation);
+ await nav(a,'Prospects');await a.getByText(lead.company,{exact:true}).click();const drawer=a.getByRole('dialog',{name:'Prospect details'});await drawer.getByText('Do overseas clients pay your UK company?',{exact:false}).waitFor();await drawer.getByRole('button',{name:'Close',exact:true}).click();await nav(a,'Settings');const backup=await recoveryDownload(a,'Export full JSON backup','call-preparation-backup.json');await restore(other,backup);await other.locator('.call-signals').getByText('Unconfirmed',{exact:true}).waitFor();await saved(other);assert.deepEqual((await state(other)).meta.callPreparation,backup.meta.callPreparation);
  console.log('PASS: call-prep preview/cancel/quota, explicit blank clue, separate cold question, collapsed original scoring archive, unchanged sales state/reserve, cloud reload and cross-account JSON recovery');
  // Competing edits preserve the existing winner and both recoverable versions.
  // Earlier modules deliberately sign out this account globally. Obtain a fresh
@@ -32,4 +33,21 @@ module.exports=async function({a,b,other,saved,state,restore,nav,core,artifacts,
  const promiseState=await state(a),l=promiseState.leads.find(l=>l.id===lead.id);const promise=core.scheduleCallback(promiseState,l,core.today(),'','Deliver the promised fee comparison',l.contacts[0].id);await restore(a,promiseState);await nav(a,'Focus Mode');await a.getByText('Complete the agreed follow-up and establish the next milestone',{exact:true}).waitFor();assert.equal(await a.getByText('Who invoices your overseas customers?',{exact:true}).count(),0);assert.equal((await state(a)).tasks.find(t=>t.id===promise.id).status,'pending');
  for(const width of [320,390,768,1440]){await a.setViewportSize({width,height:844});assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Call prep overflow at '+width)}await a.setViewportSize({width:390,height:844});await a.screenshot({path:path.join(artifacts,'call-prep-mobile.png'),fullPage:true,animations:'disabled'});await a.setViewportSize({width:1440,height:1000});
  console.log('PASS: competing call-prep updates conflict without overwrite, explicit recovery, protected callback objective and 320/390/768/1440px layout');
+ const signalsState=core.newState();
+ const studio=core.createLead(signalsState,{company:'Example Game Publisher Ltd',contact:'Example Finance Director',mobile:'07700900032',readiness:1,businessDescription:'Video game publisher\nIts games are sold through digital stores.',currenciesConfirmed:'USD; EUR; GBP',crmClearance:'cleared',crmCheckedAt:core.today()});
+ const hedge={status:'group',evidence:'The group reported using currency forwards last year.',source:'https://example.org/fictional-report',date:core.today()};
+ signalsState.meta.callPreparation={version:1,companies:{[studio.id]:{fxClue:'The group protected the sterling value of dollar sales.',question:'What happens to your forward if a payment arrives late?',internationalEvidence:'The UK company held a dollar balance at year end.',sources:hedge.source,sourceDate:hedge.date,hypothesis:'',hedging:hedge}}};
+ await restore(a,signalsState);await nav(a,'Focus Mode');
+ const signals=a.locator('.call-signals');
+ await signals.getByText('Group reported',{exact:true}).waitFor();
+ await signals.getByText('USD · EUR · GBP',{exact:true}).waitFor();
+ await signals.getByText('Unknown',{exact:true}).waitFor();
+ await a.getByText('What happens to your forward if a payment arrives late?',{exact:true}).waitFor();
+ const card=a.locator('.focus-card'), prior=await state(a);
+ assert.ok(!(await card.innerText()).includes('The group protected the sterling value'));
+ await card.locator('.research-review > summary').click();
+ await card.getByRole('link',{name:'Source · '+hedge.date}).waitFor();
+ assert.ok((await card.innerText()).includes(hedge.evidence));
+ assert.deepEqual(await state(a),prior);
+ console.log('PASS: three first-screen signals and one question, one-click scoped proof, no annual amount inferred from a balance and no workspace writes');
 };

@@ -107,6 +107,15 @@
 .research-brief-facts dt { color: #bed2e6; font-weight: 600; }
 .research-brief-facts dd { margin: 0; color: #edf4fa; overflow-wrap: anywhere; }
 .research-notes { margin-top: 8px; }
+.call-signals { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 7px 0; }
+.call-signals dt { font-size: 11px; line-height: 1.3; color: #b7c9df; }
+.call-signals dd { display: flex; gap: 5px; align-items: baseline; margin: 2px 0 0; font-size: 14px; font-weight: 650; line-height: 1.25; color: #eff6ff; }
+.call-signals .signal-positive { color: #8be6b8; }
+.call-signals .signal-negative { color: #ffaaaa; }
+.call-signals .signal-partial { color: #f5d18e; }
+.call-signals .signal-unknown { color: #c2cedd; }
+.research-review .company-identity-chips { margin: 8px 0; }
+.research-brief-facts .company-identity-fx { margin: 0; }
 @media (max-width: 480px) { .research-brief-facts div { grid-template-columns: 1fr; gap: 1px; } }
 .country-finding + .country-finding { border-top: 1px solid #38516d; margin-top: 8px; }
 .company-identity-evidence p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
