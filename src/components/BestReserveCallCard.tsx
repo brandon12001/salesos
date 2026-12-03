@@ -1,8 +1,9 @@
 import type {BestReserveCall} from '../lib/bestReserve';
+import type {ResearchBrief} from '../lib/researchBrief';
 import {Badge,Icon} from './UI';
 import {CompanyDescription} from './CompanyDescription';
 
-export function BestReserveCallCard({call,reason,onStart}:{call:BestReserveCall;reason:string;onStart:()=>void}){
+export function BestReserveCallCard({call,reason,brief,onStart}:{call:BestReserveCall;reason:string;brief:ResearchBrief;onStart:()=>void}){
  const {lead,contact,phone}=call;
  return <article className="focus-card" aria-label="Ready first call">
   <div className="focus-heading">
@@ -11,7 +12,8 @@ export function BestReserveCallCard({call,reason,onStart}:{call:BestReserveCall;
   </div>
   <p className="best-lead-reason">{reason}{lead.opportunityScore!=null&&' · Research score '+lead.opportunityScore+'/100'}</p>
   {lead.businessDescription&&<CompanyDescription lead={lead}/>}
-  {lead.callObjective&&<p><strong>Call objective</strong><br/>{lead.callObjective}</p>}
+  <p><strong>FX takeaway</strong><br/>{brief.takeaway}</p>
+  <p><strong>Ask on the call</strong><br/>{brief.question}</p>
   <div className="focus-primary-action">
    <div><span className="micro-label">CONTACT NUMBER</span><strong>{phone}</strong></div>
    <button className="btn primary" onClick={onStart}><Icon name="copy"/>Start call &amp; copy number</button>

@@ -1,6 +1,7 @@
 import {emailMergePlan,collapseEmailTasks,collapseEmailRecommendations} from '../lib/emailMerge';
 import {callbackRetryContext,repairCallContext} from '../lib/callTaskContext';
-import {coldPreparation} from '../lib/callPreparation';
+import {callPreparation,isColdProspectingCall} from '../lib/callPreparation';
+import {researchBrief} from '../lib/researchBrief';
 import {callKpi,callableDueTasks,reserveCallCandidates,reserveActivationSlots} from '../lib/kpiFirst';
 import {minuteKpi,secondsLabel,type PhoneCallRow,type ImportSelection} from '../lib/callLogImport';
 import {CallLogImporter} from './CallLogImporter';
@@ -88,12 +89,21 @@ export function Focus({onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDes
  const l=t?.leadId?core.getLead(state,t.leadId) as Lead:null;
  const repair=l&&t&&!review?repairCallContext(state,l,t):null;
  const purpose=l&&t?commercialPurpose(state,l,t,now,classes.get(l.id)):null;
- const prep=l&&t&&!purpose?coldPreparation(state,l,t):null;
+ const brief=l?researchBrief(state,l):undefined;
  const c=a?activityContact(state,a):contactFor(l,t),phone=dialFor(c,t),email=(t?.type==='email'&&t.methodId?c?.methods.find(m=>m.id===t.methodId&&m.kind==='email'&&['valid','unverified'].includes(m.status))?.value||'':emailFor(c)),linkedin=linkedInFor(c);
  const conversations=useMemo(()=>conversationIndex(state,now),[state,now]);
  const conversation=l?conversationView(conversations,l,c?.id):null;
  const taskTitle=(task:Task)=>{const lead=state.leads.find(l=>l.id===task.leadId);return callTaskTitle(task,lead?conversationView(conversations,lead,contactFor(lead,task)?.id):undefined,lead?callbackRetryContext(state,lead,task)?.title||task.title:task.title,task.status==='completed'?activityForTask(state,task):undefined)};
  const shown=review?null:decision?.recommendations.find(r=>r.task.id===t?.id)||null;
+ const prepared = l ? callPreparation(state,l) : null;
+ const coldResearch = l && t && brief && !review && !purpose && !repair && isColdProspectingCall(state,l,t)
+  && (!enabled || !shown || shown.rule==='establish-relevance')
+  && (prepared || l.researchRationale || l.callObjective) ? brief : null;
+ const reason = purpose?.rule==='callback-retry' ? purpose.reason : repair?.reason || (enabled && shown ? shown.reasons[0] : purpose?.reason)
+  || (t?.origin==='sequence' && l?.researchRationale) || t?.description || l?.barrier || 'This task supports the next commercial step.';
+ const objective = coldResearch && (l?.callObjective || prepared) ? coldResearch.question
+  : purpose?.rule==='callback-retry' ? purpose.objective : repair?.objective || (enabled && shown ? shown.task.objective : purpose?.objective)
+   || (!enabled && t?.origin==='sequence' && l?.callObjective) || t?.objective || l?.nextMilestone || 'Establish the next meaningful buyer commitment.';
  const success=(purpose?.rule==='callback-retry'?purpose.success:repair?.success)||(enabled&&shown?shown.task.successCriteria:purpose?.success||t?.successCriteria);
  const actionable=!!t&&!review&&core.isEligibleTask(state,t)&&!taskRestriction(state,t,now,false,enabled)&&(!enabled||!!shown);
  const onAction:OpenTask=(task,action)=>{if(actionable)performAction(task,action,enabled?shown||undefined:undefined)};
@@ -150,7 +160,7 @@ export function Focus({onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDes
 
    <div className="focus-card-frame">{feedback&&feedback.id!==initialFeedback.current&&(feedbackStatus==='saved'||feedbackStatus==='local')&&<span key={feedback.id} className="focus-accepted-pulse" aria-hidden="true"/>}
    {t?.origin==='email_merge'?<article className="focus-card" data-task-id={t.id}><span className="eyebrow">YOUR NEXT BEST ACTION</span><h1>Send daily email batch</h1><p>{t.description}</p><p className="hint">Promised and opportunity-specific follow-ups keep their individual timing. Downloading is preparation; only your sent confirmation completes the original email tasks.</p><button className="btn primary big" onClick={()=>onTab('emailBatch')}>Open daily email batch</button></article>:
-    !t&&nextReserve&&reserveFit?<BestReserveCallCard call={nextReserve} reason={BEST_LEAD_REASONS[reserveFit]} onStart={()=>{setPreferredId('');onActivateBestReserve(nextReserve,true)}}/>:
+    !t&&nextReserve&&reserveFit?<BestReserveCallCard call={nextReserve} brief={researchBrief(state,nextReserve.lead)} reason={BEST_LEAD_REASONS[reserveFit]} onStart={()=>{setPreferredId('');onActivateBestReserve(nextReserve,true)}}/>:
     !t?<div className="focus-card"><Empty title={best?`No best-lead ${callBlock?'calls':'actions'} due${sector?' in '+sector.label:''}`:sector?`No ${workQueue==='recommended'?'':queueLabel(workQueue)+' '}${callBlock?'calls':'actions'} due in ${sector.label}`:workQueue!=='recommended'?`No eligible ${queueLabel(workQueue)} actions due`:callBlock?'No eligible calls due':enabled?'No eligible action due':"You're clear for now"} detail={best?(outsideReserve>0?`${outsideReserve} first ${outsideReserve===1?'call is':'calls are'} ready in other industries.`:'There are no matching active actions or call-ready reserve prospects here. Choose Recommended to see other eligible work.'):sector?`Choose another industry above or review the ${sector.label} reserve. Due promises still appear here.`:state.settings.commercialSuitabilityGate===1&&callBlock&&workQueue==='recommended'?'Unassessed FX volume does not block calls. Check scheduled dates, contact details and clearance, plus Small Business placements, reviewed Below £1m FX assessments and research holds.':workQueue!=='recommended'?'Other queues remain available. Current schedules, ownership checks and contact filters still apply.':callBlock?'Other tasks stay queued. Switch Cold call mode off to see them; call dates and safety checks stay in place.':'Review scheduled work and eligibility before adding outreach.'}/><div className="button-row center">{allIndustriesButton}{!sector&&state.settings.commercialSuitabilityGate===1&&<button className="btn secondary" onClick={()=>onTab('prospects')}>Review commercial suitability</button>}{workQueue!=='recommended'&&<button className="btn primary" onClick={()=>onWorkQueue('recommended')}>Show recommended work</button>}{!best&&kpi.active&&reserveReady>0&&<button className="btn primary" onClick={onRefillCalls}>Activate up to 25 callable reserve leads ({reserveReady} ready)</button>}{!sector&&callBlock&&<button className="btn primary" onClick={()=>onColdCallMode(false)}>Turn off Cold call mode</button>}{industry.enabled&&<><button className="btn secondary" onClick={onIndustryReserve}>View industry Lead Reserve</button>{!outsideReserve&&<button className="btn quiet" onClick={()=>onIndustryChange(false,industry.category)}>Show all industries</button>}</>}{!sector&&<><button className="btn secondary" onClick={()=>onTab('tasks')}>View all tasks</button><button className="btn secondary" onClick={()=>onTab('history')}>Activity History</button></>}{!sector&&state.leads.some(l=>l.leadPool==='reserve')&&<button className="btn secondary" onClick={()=>onTab('reserve')}>Review lead reserve</button>}</div></div>:
    <article key={t.id+':'+(review?'review':'active')} className="focus-card focus-enter" data-task-id={t.id}>
     <div className="focus-heading"><div><div className="eyebrow">{review?'RECORDED WORK · REVIEW':'YOUR NEXT BEST ACTION'}</div><h1>{callTaskTitle(t,conversation||undefined,purpose?.rule==='callback-retry'?purpose.title:repair?.title||t.title,a)}</h1><div className="focus-who">{c?.name||'Contact not recorded'} <span>·</span> {c?.title||'Job title not recorded'} <span>·</span> {l?.company||'Workspace task'}</div></div><div className="focus-heading-right"><Badge tone={review?'green':t.isCommitment?'amber':'blue'}>{review?t.status==='completed'?'Completed · Review':'Viewed suggestion':t.isCommitment?'Promised commitment':t.type.replaceAll('_',' ')}</Badge><span className="due-note">{day(t.dueAt)}{t.dueTime?` · ${t.dueTime}`:''}</span></div></div>
@@ -159,9 +169,9 @@ export function Focus({onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDes
     {best&&bestFit&&!review&&<p className="best-lead-reason">{BEST_LEAD_REASONS[bestFit]}{l?.opportunityScore!=null?' · Research score '+l.opportunityScore+'/100':''}</p>}
     {outsidePromise&&<p className="commitment-outside">Protected commitment outside today's focus</p>}
     {l&&conversation&&<PreviousCallContext view={conversation} lead={l} onHistory={()=>onHistory(l)}/>}
-    {l&&<CompanyIdentity showQuestion={false} key={'identity:'+l.id} state={state} lead={l} onSave={onSaveDescription}/>}
+    {l&&<CompanyIdentity showQuestion={false} brief={brief} key={'identity:'+l.id} state={state} lead={l} onSave={onSaveDescription}/>}
 
-    {!review&&<section className="focus-purpose"><div><span className="micro-label">WHY THIS MATTERS</span><p>{purpose?.rule==='callback-retry'?purpose.reason:repair?repair.reason:enabled&&shown?shown.reasons[0]:purpose?purpose.reason:prep?prep.fxClue||'Qualify whether this company handles any foreign-currency payments.':t.origin==='sequence'&&l?.researchRationale?l.researchRationale:t.description||l?.barrier||'This task supports the next commercial step.'}</p></div><div><span className="micro-label">YOUR OBJECTIVE</span><p>{purpose?.rule==='callback-retry'?purpose.objective:repair?repair.objective:enabled&&shown?shown.task.objective:purpose?purpose.objective:prep?prep.question:!enabled&&t.origin==='sequence'&&l?.callObjective?l.callObjective:t.objective||l?.nextMilestone||'Establish the next meaningful buyer commitment.'}</p></div>{success&&<div><span className="micro-label">WHAT COUNTS AS PROGRESS</span><p>{success}</p></div>}</section>}
+    {!review&&<section className="focus-purpose">{!coldResearch&&<div><span className="micro-label">WHY THIS MATTERS</span><p>{reason}</p></div>}<div><span className="micro-label">{coldResearch?'ASK ON THE CALL':'YOUR OBJECTIVE'}</span><p>{objective}</p></div>{success&&<div><span className="micro-label">WHAT COUNTS AS PROGRESS</span><p>{success}</p></div>}</section>}
 
     {!review&&sector?.question&&l&&t.type==='call'&&!isProtectedIndustryTask(t)&&!purpose&&!repair&&l.stage==='Prospecting'&&(l.readiness||1)<=2&&conversation?.summary.kind!=='spoken'&&
      <details className="industry-pitch"><summary>{sector.label} · pitch question</summary><p>{sector.question}</p></details>}
