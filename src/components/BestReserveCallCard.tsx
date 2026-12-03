@@ -1,5 +1,6 @@
 import type {BestReserveCall} from '../lib/bestReserve';
 import {Badge,Icon} from './UI';
+import {CompanyDescription} from './CompanyDescription';
 
 export function BestReserveCallCard({call,reason,onStart}:{call:BestReserveCall;reason:string;onStart:()=>void}){
  const {lead,contact,phone}=call;
@@ -9,7 +10,7 @@ export function BestReserveCallCard({call,reason,onStart}:{call:BestReserveCall;
    <Badge tone="blue">Ready in Reserve</Badge>
   </div>
   <p className="best-lead-reason">{reason}{lead.opportunityScore!=null&&' · Research score '+lead.opportunityScore+'/100'}</p>
-  {lead.businessDescription&&<p>{lead.businessDescription}</p>}
+  {lead.businessDescription&&<CompanyDescription lead={lead}/>}
   {lead.callObjective&&<p><strong>Call objective</strong><br/>{lead.callObjective}</p>}
   <div className="focus-primary-action">
    <div><span className="micro-label">CONTACT NUMBER</span><strong>{phone}</strong></div>

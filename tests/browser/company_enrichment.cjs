@@ -9,6 +9,8 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  const toRow=row=>row.map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(',');
  const recruiter=['Fictional Business Recruiter Ltd','00004561','business-recruiter.example','Fictional Finance Director','Recruits engineers and technical contractors for businesses in Germany and the UK.','Recruitment & Staffing','Germany; UK','','GBP/EUR','Offices in Germany; invoice currency not verified','Previous research (not rechecked)','Verify website','https://example.invalid','Germany contract staffing may involve EUR conversion','Confirm which currencies contractors are paid in','Currency unverified','0','Hold'];
  const machine=['Fictional Business Machinery Ltd','00009812','business-machinery.example','Fictional Machinery CFO','Imports specialist equipment for factories and engineering workshops.','Machinery & Equipment Distribution','Italy','','GBP/EUR','Supplier located in Italy; invoice currency unknown','Website reviewed','', 'https://example.invalid','Potential overseas supply','Confirm EUR invoices','Not verified','100','Cleared'];
+ const headline='Technical recruitment agency',detail=recruiter[4];
+ recruiter[4]=headline+'\n'+detail;
  const csv=[toRow(header),toRow(recruiter),toRow(recruiter),toRow(machine)].join('\n');
  await restore(a,s);
  await nav(a,'Focus Mode');
@@ -48,7 +50,8 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  assert.deepEqual(updated.leads.map(l=>l.contacts),before.leads.map(l=>l.contacts));
  await nav(a,'Focus Mode');
  await a.getByText('WHAT THIS COMPANY DOES',{exact:true}).waitFor();
- await a.locator('.company-identity-description').first().waitFor();
+ assert.equal(await summary.locator('.company-identity-description strong').textContent(),headline);
+ assert.equal(await summary.locator('.company-identity-detail').textContent(),detail);
  await summary.getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
  await nav(a,'Prospects');
  await a.getByRole('button',{name:'Missing countries',exact:true}).click();
@@ -56,7 +59,9 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  assert.equal(await research.getByRole('button',{name:'Copy for ChatGPT'}).count(),0);
  await a.keyboard.press('Escape');await research.waitFor({state:'hidden'});
  await a.getByText('Fictional Business Recruiter Ltd',{exact:true}).first().click();
- await a.getByRole('dialog',{name:'Prospect details'}).getByText(recruiter[4],{exact:true}).waitFor();
+ const drawer=a.getByRole('dialog',{name:'Prospect details'});
+ assert.equal(await drawer.locator('.company-identity-description strong').textContent(),headline);
+ assert.equal(await drawer.locator('.company-identity-detail').textContent(),detail);
  await a.getByRole('dialog',{name:'Prospect details'}).getByText('Countries mentioned: Germany; UK',{exact:true}).waitFor();
  await a.getByRole('dialog',{name:'Prospect details'}).getByRole('button',{name:'Close',exact:true}).click();
  await nav(a,'Settings');await upload();await a.getByRole('button',{name:'Discard CSV'}).waitFor();
@@ -74,6 +79,13 @@ module.exports=async function({a,saved,state,restore,nav,core}){
  await summary.getByText('Country evidence · Planned expansion',{exact:true}).click();
  for(const label of ['Evidence entity: Fictional Parent plc','Evidence strength: Direct company announcement','Reviewed: 2026-11-01','Source finding: The parent announced a French office.','Commercial hypothesis: Ask who will fund the office.'])await summary.getByText(label,{exact:true}).waitFor();
  assert.equal(await summary.getByRole('link',{name:'example.invalid'}).getAttribute('href'),'https://example.invalid/plan');
+ await summary.getByRole('button',{name:'Edit description'}).click();
+ const revised='Engineering recruitment agency';
+ await summary.getByLabel('Plain-English company description').fill(revised+'\n'+detail);
+ await summary.getByRole('button',{name:'Save description'}).click();await saved(a);
+ await a.reload();await saved(a);await nav(a,'Focus Mode');
+ assert.equal(await summary.locator('.company-identity-description strong').textContent(),revised);
+ assert.equal(await summary.locator('.company-identity-detail').textContent(),detail);
  const finalState=await state(a);assert.deepEqual(finalState.activities,updated.activities);assert.deepEqual(finalState.tasks,updated.tasks);
  const batch=core.newState();
  for(let i=1;i<=22;i++)core.createLead(batch,{company:'Example Research '+String(i).padStart(2,'0'),leadPool:'reserve'});

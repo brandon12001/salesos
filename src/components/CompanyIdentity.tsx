@@ -6,6 +6,7 @@ import {industryForLead,industryLabel} from '../lib/industryFocus';
 import {countrySections,findingLines,recordedCountries} from '../lib/countryEvidence';
 import {websiteUrl} from '../lib/companyResearch';
 import {CountryResearchList} from './CountryResearchList';
+import {CompanyDescription} from './CompanyDescription';
 
 function CountryEvidence({findings,sources}:{findings:string[];sources:string}){
  if(!findings.length)return null;
@@ -28,12 +29,13 @@ export function CompanyIdentity({state,lead,onSave,showQuestion=true}:{showQuest
  const research=countrySections(lead.internationalActivityEvidence||'');
  const countries=recordedCountries(lead.countriesMentioned);
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(lead.businessDescription||''),[error,setError]=useState('');
- const start=()=>{setDraft(lead.businessDescription||'');setError('');setEditing(true)};
- const save=()=>{const result=onSave(lead.id,draft,descriptionStamp(lead));if(result){setError(result);return}setEditing(false);setError('')};
+ const [expected,setExpected]=useState('');
+ const start=()=>{setDraft(lead.businessDescription||'');setExpected(descriptionStamp(lead));setError('');setEditing(true)};
+ const save=()=>{const result=onSave(lead.id,draft,expected);if(result){setError(result);return}setEditing(false);setError('')};
  return <section className="company-identity" aria-label="Company business summary">
   <div className="section-between company-identity-title"><span className="micro-label">WHAT THIS COMPANY DOES</span><button type="button" className="btn quiet small" onClick={start} disabled={editing}>Edit description</button></div>
-  {editing?<div className="company-identity-editor"><label className="field">Plain-English company description<textarea rows={3} maxLength={500} value={draft} onChange={e=>setDraft(e.target.value)} placeholder="e.g. Recruits technology contractors for businesses in Europe."/></label>{error&&<p className="form-error" role="alert">{error}</p>}<div className="button-row"><button className="btn primary small" onClick={save} disabled={draft.trim().length<8}>Save description</button><button className="btn quiet small" onClick={()=>{setEditing(false);setError('')}}>Cancel</button></div></div>:
-  <p className={'company-identity-description'+(!lead.businessDescription?' is-missing':'')}>{lead.businessDescription||'No company description added yet.'}</p>}
+  {editing?<div className="company-identity-editor"><label className="field">Plain-English company description<textarea rows={3} maxLength={500} value={draft} onChange={e=>setDraft(e.target.value)} placeholder={'Technology recruitment agency\nPlaces contract engineers across Europe.'}/></label><p className="hint">Put the company type on the first line. Add products, customers and markets on the next line.</p>{error&&<p className="form-error" role="alert">{error}</p>}<div className="button-row"><button className="btn primary small" onClick={save} disabled={draft.trim().length<8}>Save description</button><button className="btn quiet small" onClick={()=>{setEditing(false);setError('')}}>Cancel</button></div></div>:
+  <CompanyDescription lead={lead}/>}
   <div className="company-identity-chips">
    <span><strong>Industry:</strong> {industryLabel(state,industryForLead(state,lead))}</span>
    {lead.standardisedIndustry&&<span><strong>Research category:</strong> {lead.standardisedIndustry}</span>}
