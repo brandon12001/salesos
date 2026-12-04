@@ -134,10 +134,13 @@ export function importPhoneLog(s:State,rows:PhoneCallRow[],selections:ImportSele
  if(entries.length)s.meta={...s.meta,callLogImports:{version:1,records:[...old.records,...entries]}};
  return {linked,unlogged,skipped,added:entries.length};
 }
-export function minuteKpi(s:State,now:Date){
+export function ukCallDate(now:Date){
  const todayParts=callDayFormatter.formatToParts(now);
  const field=(name:string)=>todayParts.find(p=>p.type===name)?.value||'';
- const day=[field('year'),field('month'),field('day')].join('-');
+ return [field('year'),field('month'),field('day')].join('-');
+}
+export function minuteKpi(s:State,now:Date){
+ const day=ukCallDate(now);
  const imports=registry(s).records.filter(r=>r.date===day);
  const manual=s.activities.filter(a=>a.type==='Call'&&a.taskId&&a.callOutcome&&localParts(a.at)?.date===day);
  const unique=new Map(manual.map(a=>[a.id,a]));
