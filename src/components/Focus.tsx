@@ -2,6 +2,7 @@ import {emailMergePlan,collapseEmailTasks,collapseEmailRecommendations} from '..
 import {callbackRetryContext,repairCallContext} from '../lib/callTaskContext';
 import {isColdProspectingCall} from '../lib/callPreparation';
 import {researchBrief} from '../lib/researchBrief';
+import {fridayDate} from '../lib/fridayCalls';
 import {callKpi,callableDueTasks,reserveCallCandidates,reserveActivationSlots} from '../lib/kpiFirst';
 import {minuteKpi,secondsLabel,type PhoneCallRow,type ImportSelection} from '../lib/callLogImport';
 import {CallLogImporter} from './CallLogImporter';
@@ -127,7 +128,7 @@ export function Focus({onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDes
   <div className="focus-toolbar"><button className="icon-btn" aria-label="Show navigation" title="Menu (M)" onClick={onToggleMenu}><Icon name="menu"/></button><div className="focus-brand"><span className="brand-mark">ϟ</span><b>Sales<span>OS</span></b><small>FOCUS</small></div><span className="toolbar-spacer"/>{syncIndicator}<label className="mini-toggle" title="Only calls and callbacks; due promises and meetings stay protected"><input type="checkbox" role="switch" aria-label="Cold call mode" checked={callBlock} onChange={e=>{setPreferredId('');onReturnRecommended();onColdCallMode(e.target.checked)}}/> Cold call mode</label><IndustryPicker state={state} focus={industry} due={counts.callsByIndustry} reserve={best?reserveSupply:undefined} onChange={(enabled,category)=>{setPreferredId('');onReturnRecommended();onIndustryChange(enabled,category)}}/><button className="btn quiet small" onClick={()=>onTab('prospects')}>Prospects</button></div>
   <div className="focus-main">
    <div className="focus-controls">
-   <WorkQueuePicker showHint={false} selected={workQueue} counts={counts.counts} bestCount={counts.best+counts.commitments} bestReserveCount={reserveSupply.calls.length} bestReserveTotal={reserveSupply.total} smallBusinessProspects={counts.smallBusinessProspects} commitments={counts.commitments} onChange={q=>{setPreferredId('');onReturnRecommended();onWorkQueue(q)}}/>
+   <WorkQueuePicker onFriday={fridayDate(now)?()=>onTab('friday'):undefined} showHint={false} selected={workQueue} counts={counts.counts} bestCount={counts.best+counts.commitments} bestReserveCount={reserveSupply.calls.length} bestReserveTotal={reserveSupply.total} smallBusinessProspects={counts.smallBusinessProspects} commitments={counts.commitments} onChange={q=>{setPreferredId('');onReturnRecommended();onWorkQueue(q)}}/>
    <nav className="focus-navigation" aria-label="Task navigation"><button className="btn secondary small" disabled={!hasPrevious} onClick={previousTask} aria-label="Previous task">Previous</button><button className="btn secondary small" disabled={!hasForward&&!next} onClick={nextTask} aria-label="Next task">Next</button><button className="btn quiet small" onClick={onReturnRecommended} aria-label="Return to current recommended task">Recommended task</button></nav>
    <details className="focus-session-tools"><summary>Session details & tools{` · ${minuteGoal.totalMinutes.toFixed(1)}/100 min`}</summary>
    <section className="kpi-first-status" aria-label="Daily outbound call and minutes KPI">

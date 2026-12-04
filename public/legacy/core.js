@@ -374,6 +374,7 @@
     const pending=s.tasks.filter(x=>x.leadId===l.id&&x.status==='pending');
     // Supplemental calls leave their original email/LinkedIn task in place.
     if(root.dedupeKey?.startsWith('call-supply:')&&pending.some(x=>x.id===root.dedupeKey.slice('call-supply:'.length)&&!x.isCommitment&&['email','linkedin_connect','linkedin_message'].includes(x.type)&&['sequence','followup'].includes(x.origin)))return;
+    if(root.dedupeKey?.startsWith('friday:')&&pending.some(x=>!x.isCommitment&&['call','email','linkedin_connect','linkedin_message'].includes(x.type)))return;
     if(active(l)&&!(t.origin==='contact_rotation'&&pending.some(x=>x.type==='call'||x.type==='callback'))){
       addTask(s,l,'call','Retry contact — vary call time',businessAdd(today(),2),{origin:'followup',contactId:root.contactId||s.activities.find(a=>a.type==='Call'&&a.taskId===root.id)?.contactId||c?.id||null,objective:'Establish contact',dedupeKey:'retry:'+l.id+':'+root.id});
     }

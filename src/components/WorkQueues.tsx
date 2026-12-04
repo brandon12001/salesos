@@ -9,11 +9,12 @@ import {commercialLabel,commercialSuitability,type CommercialInput} from '../lib
 import {CommercialSuitabilityForm} from './CommercialSuitability';
 import {CompanyDescription} from './CompanyDescription';
 
-export function WorkQueuePicker({selected,counts,bestCount,bestReserveCount,bestReserveTotal,commitments,smallBusinessProspects=0,onChange,showHint=true}:{bestCount:number;bestReserveCount:number;bestReserveTotal:number;smallBusinessProspects?:number;showHint?:boolean;selected:QueueSelection;counts:Record<WorkCategory,number>;commitments:number;onChange:(q:QueueSelection)=>void}){
+export function WorkQueuePicker({selected,counts,bestCount,bestReserveCount,bestReserveTotal,commitments,smallBusinessProspects=0,onChange,onFriday,showHint=true}:{onFriday?:()=>void;bestCount:number;bestReserveCount:number;bestReserveTotal:number;smallBusinessProspects?:number;showHint?:boolean;selected:QueueSelection;counts:Record<WorkCategory,number>;commitments:number;onChange:(q:QueueSelection)=>void}){
  const bestCountLabel=[bestCount>0&&bestCount+' due',bestReserveCount>0&&bestReserveCount+' ready'].filter(Boolean).join(' · ')||(bestReserveTotal?bestReserveTotal+' elsewhere':'0 due');
  return <section className="work-queues" aria-label="Focus work queues">
   <div className="work-queue-buttons" role="group" aria-label="Choose work queue">
    <button className={'btn small '+(selected==='recommended'?'primary':'quiet')} aria-pressed={selected==='recommended'} onClick={()=>onChange('recommended')}>Recommended</button>
+   <button className="btn secondary small" disabled={!onFriday} title="Available on Fridays, UK time" onClick={onFriday}>Friday Mode</button>
    <button className={'btn small '+(selected==='best'?'primary':'secondary')} aria-label={'Best leads: '+bestCount+' due, '+bestReserveCount+' ready in Reserve here, '+bestReserveTotal+' across all industries'} aria-pressed={selected==='best'} onClick={()=>onChange('best')}>Best leads <span aria-hidden="true">{bestCountLabel}</span></button>
    {WORK_QUEUES.map(q=><button key={q.id} aria-label={q.id==='small_business'?`Small Business: ${smallBusinessProspects} prospects`:`${q.label}: ${counts[q.id]} eligible actions`} className={'btn small '+(selected===q.id?'primary':'secondary')} aria-pressed={selected===q.id} onClick={()=>onChange(q.id)}>{q.label} <span aria-hidden="true">{q.id==='small_business'?smallBusinessProspects:counts[q.id]}</span></button>)}
   </div>

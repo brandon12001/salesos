@@ -1,6 +1,6 @@
 export type Readiness = 1|2|3|4|5|6|7|8|null;
 export type MethodKind='mobile'|'phone'|'email'|'linkedin';
-export type Method = {id:string;kind:MethodKind;value:string;status:string;updatedAt?:string};
+export type Method = {id:string;kind:MethodKind;value:string;status:string;updatedAt?:string;doNotCall?:boolean};
 export type SalesforceContactStatus='not_checked'|'needs_adding'|'added';
 export type Contact = {id:string;name:string;title:string;roleStatus:string;active:boolean;optedOut:boolean;linkedinConnected:boolean;methods:Method[];notes:string;lastMeaningfulAt?:string;firstName?:string;lastName?:string;salesforceStatus?:SalesforceContactStatus;salesforceStatusUpdatedAt?:string;salesforceVerificationNote?:string};
 export type Flow = {id:string;pair:string;direction:string;amount:number;currency:string;period:string;confidence:string;gbpAnnualEquivalent?:string|number;addressablePct?:string|number;marginBps?:string|number};
