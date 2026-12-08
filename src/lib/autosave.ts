@@ -5,7 +5,14 @@ export type SyncStatus='loading'|'migration'|'saving'|'saved'|'offline'|'error'|
 export type SyncSnapshot={document:State;revision:number;dirty:boolean;ready:boolean;status:SyncStatus;error:string;savedAt:string;unsavedDocument?:State};
 export type CachedWorkspace={version:1;userId:string;document:State;revision:number;dirty:boolean};
 export type RemoteWorkspace={load:()=>Promise<CloudRecord|null>;save:(document:State,revision:number)=>Promise<{revision:number;updatedAt:string}>};
-export type WorkspaceStore={read:()=>CachedWorkspace|null|Promise<CachedWorkspace|null>;prepare?:(cache:CachedWorkspace)=>Promise<void>;idle?:()=>Promise<void>;write:(cache:CachedWorkspace)=>void;recover:(document:State)=>void|Promise<void>};
+export type WorkspaceStore={
+ read:()=>CachedWorkspace|null|Promise<CachedWorkspace|null>;
+ prepare?:(cache:CachedWorkspace)=>Promise<void>;
+ idle?:()=>Promise<void>;
+ write:(cache:CachedWorkspace)=>void;
+ replace?:(cache:CachedWorkspace,isCurrent:()=>boolean)=>Promise<boolean>;
+ recover:(document:State)=>void|Promise<void>;
+};
 export class WorkspaceSaveError extends Error {constructor(){super('The browser update has not been saved. Keep this tab open to download the unsaved change or retry.')}}
 export class RevisionConflict extends Error {constructor(){super('Newer changes exist in the cloud. Your local changes have been kept.')}}
 const canonical=(value:unknown)=>JSON.stringify(value,(_key,item)=>item&&typeof item==='object'&&!Array.isArray(item)?Object.fromEntries(Object.entries(item).sort(([a],[b])=>a.localeCompare(b))):item);
@@ -40,6 +47,17 @@ export class Autosave {
   const parsed=this.options.validate(document);
   this.persist(parsed,revision,dirty);
   this.publish({document:parsed,revision,dirty,status,savedAt,ready:true,error:''});
+ }
+ private async adoptCloud(remote:CloudRecord,isCurrent:()=>boolean){
+  const document=this.options.validate(remote.document);
+  try{this.persist(document,remote.revision,false)}
+  catch(error){
+   const store=this.options.store;
+   if(!(error instanceof WorkspaceSaveError)||!store.replace)throw error;
+   const cache:CachedWorkspace={version:1,userId:this.options.userId,document,revision:remote.revision,dirty:false};
+   if(!await store.replace(cache,isCurrent)||!isCurrent())return;
+  }
+  this.publish({document,revision:remote.revision,dirty:false,status:'saved',savedAt:remote.updatedAt,ready:true,error:''});
  }
  async start(online=true){
   this.stopped=false;this.online=online;const epoch=++this.epoch;
@@ -111,6 +129,9 @@ export class Autosave {
  private prepareFirst(document:State,revision:number,dirty:boolean){
   return this.options.store.prepare?.({version:1,userId:this.options.userId,document,revision,dirty});
  }
+ private canRefreshCloud(){
+  return !this.value.ready||(!this.value.unsavedDocument&&(this.options.canAdopt?.()??true));
+ }
  async reconcile(){
   if(this.stopped||this.busy||!this.initialized||this.value.status==='migration'||this.value.status==='conflict')return;
   if(!this.online){this.publish({status:'offline',ready:this.hadCache||this.value.ready});return}
@@ -127,9 +148,14 @@ export class Autosave {
     if(remote&&same(remote.document,current.document))this.adopt(current.document,remote.revision,false,'saved',remote.updatedAt);
     else if((remote?.revision??0)!==current.revision)this.publish({status:'conflict',ready:true,error:'Newer cloud changes were found. Both versions are preserved.'});
     else this.publish({status:'saving',ready:true,error:''});
-   }else if(remote){if(current.ready&&(this.value.unsavedDocument||this.options.canAdopt&&!this.options.canAdopt()))return;
+   }else if(remote){
+    if(!this.canRefreshCloud())return;
     if(current.ready&&remote.revision===current.revision){if(current.status!=='saved')this.publish({status:'saved',error:'',savedAt:remote.updatedAt})}
-    else this.adopt(remote.document,remote.revision,false,'saved',remote.updatedAt)}
+    else {
+     const generation=this.generation;
+     await this.adoptCloud(remote,()=>!this.stopped&&epoch===this.epoch&&this.generation===generation&&this.canRefreshCloud());
+    }
+   }
    else if(current.revision>0){this.publish({status:'conflict',ready:true,error:'The cloud record is missing. Your browser copy has been preserved.'})}
    else if(!this.hadCache&&!current.ready&&this.guest){this.publish({status:'migration',document:this.guest,error:''})}
    else this.adopt(current.document,0,true,'saving');
@@ -159,7 +185,7 @@ export class Autosave {
  }
  // Explicit recovery only. Never push over another device's work.
  async useCloudVersion(){
-  if(this.stopped||this.busy)return;
+  if(this.stopped||this.busy||this.value.status!=='conflict')return;
   this.busy=true;const epoch=this.epoch;
   try{
    await this.options.store.recover(this.value.document);
@@ -168,7 +194,7 @@ export class Autosave {
    if(this.stopped||epoch!==this.epoch)return;
    if(!remote)throw new Error('No cloud record exists. Your local recovery copy is intact.');
    this.options.protectReplacement?.(this.value.document,remote.document);
-   this.adopt(remote.document,remote.revision,false,'saved',remote.updatedAt);
+   await this.adoptCloud(remote,()=>!this.stopped&&epoch===this.epoch);
   }catch(e){if(!this.stopped&&epoch===this.epoch)this.publish({status:'conflict',error:(e as Error).message})}
   finally{if(epoch===this.epoch)this.busy=false}
  }

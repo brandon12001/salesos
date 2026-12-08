@@ -25,7 +25,17 @@ export function workspaceStore(storage:Pick<Storage,'getItem'|'setItem'>,userId:
  const checkpoint=accountCheckpoint(storage,key,userId);
  let compressed=false;
  let preparing:Promise<void>|undefined;
+ let replacing:Promise<boolean>|undefined;
+ let backingUp:Promise<void>|undefined;
  let refreshBaseline=false;
+ async function saveRecovery(document:State){
+  const record={at:new Date().toISOString(),document};
+  try{await workspaceDatabase('readwrite',store=>store.put(record,key+'.recovery'))}
+  catch{
+   try{storage.setItem(key+'.recovery',JSON.stringify(record))}
+   catch{throw new Error('Could not store a browser recovery copy. Keep your downloaded JSON and leave this tab open. You can open the cloud workspace in another browser profile.')}
+  }
+ }
  return {
   read:()=>{
    const raw=storage.getItem(key);if(!raw)return null;
@@ -41,7 +51,20 @@ export function workspaceStore(storage:Pick<Storage,'getItem'|'setItem'>,userId:
    }
    return preparing;
   },
-  idle:()=>preparing??Promise.resolve(),
+  idle:async()=>{await Promise.allSettled([preparing,replacing,backingUp])},
+  replace:(cache,isCurrent)=>{
+   if(cache.userId!==userId)throw new Error('Account mismatch.');
+   // A previous acknowledged save may still be compacting the other slot.
+   replacing=(async()=>{
+    await preparing;
+    try{return await checkpoint.replace(cache,isCurrent)}
+    catch{
+     if(!isCurrent())return false;
+     throw new Error('SalesOS could not open the cloud copy in this browser. Keep this tab and your local backup. Open SalesOS in another browser profile to use the cloud workspace.');
+    }
+   })().finally(()=>{replacing=undefined});
+   return replacing;
+  },
   write:cache=>{
    if(cache.userId!==userId)throw new Error('Account mismatch.');
    try{
@@ -64,13 +87,9 @@ export function workspaceStore(storage:Pick<Storage,'getItem'|'setItem'>,userId:
     throw error;
    }
   },
-  recover:async document=>{
-   const record={at:new Date().toISOString(),document};
-   try{storage.setItem(key+'.recovery',JSON.stringify(record))}
-   catch{
-    try{await workspaceDatabase('readwrite',store=>store.put(record,key+'.recovery'))}
-    catch{throw new Error('Could not store a browser recovery copy. Your local changes are still intact and the cloud has not been overwritten. Keep your downloaded JSON backup and leave this tab open before retrying.')}
-   }
+  recover:document=>{
+   backingUp=saveRecovery(document).finally(()=>{backingUp=undefined});
+   return backingUp;
   }
  };
 }

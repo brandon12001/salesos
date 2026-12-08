@@ -74,6 +74,22 @@ export function accountCheckpoint(storage:StorageIO,key:string,userId:string){
  function encode(cache:CachedWorkspace,changes:Edit[]):string{
   return JSON.stringify({encoding:checkpointEncoding,userId,slot,token:base!.token,revision:cache.revision,dirty:cache.dirty,changes} satisfies Reference);
  }
+ async function stage(cache:CachedWorkspace,activate:boolean,isCurrent:()=>boolean){
+  if(!isCurrent())return false;
+  const previous=storage.getItem(key);
+  const nextSlot:0|1=base&&slot===0?1:0;
+  const next:Baseline={token:crypto.randomUUID(),document:JSON.parse(JSON.stringify(cache.document))};
+  await workspaceDatabase('readwrite',store=>store.put(next,slotKey(nextSlot)));
+  if(!isCurrent())return false;
+  if(storage.getItem(key)!==previous)throw Error('The local workspace changed while preparing its copy.');
+  if(activate){
+   const marker:Reference={encoding:checkpointEncoding,userId,slot:nextSlot,token:next.token,revision:cache.revision,dirty:cache.dirty,changes:[]};
+   storage.setItem(key,JSON.stringify(marker));
+  }
+  // Only switch away from the old slot once the new record and its pointer are durable.
+  base=next;slot=nextSlot;usingCheckpoint=activate;needsCompaction=false;
+  return true;
+ }
  return {
   get active(){return usingCheckpoint},
   useFullCache(){usingCheckpoint=false},
@@ -88,20 +104,10 @@ export function accountCheckpoint(storage:StorageIO,key:string,userId:string){
   async prepare(cache:CachedWorkspace,refresh=false){
    if(base&&!needsCompaction&&!refresh)return;
    try{
-    if(!globalThis.indexedDB)return;
-    const previous=storage.getItem(key);
-    const nextSlot:0|1=base&&slot===0?1:0;
-    const next:Baseline={token:crypto.randomUUID(),document:JSON.parse(JSON.stringify(cache.document))};
-    await workspaceDatabase('readwrite',store=>store.put(next,slotKey(nextSlot)));
-    // An edit may have finished while the database transaction was in progress.
-    if(storage.getItem(key)!==previous)return;
-    if(usingCheckpoint){
-     const marker:Reference={encoding:checkpointEncoding,userId,slot:nextSlot,token:next.token,revision:cache.revision,dirty:cache.dirty,changes:[]};
-     storage.setItem(key,JSON.stringify(marker));
-    }
-    base=next;slot=nextSlot;needsCompaction=false;
+    if(globalThis.indexedDB)await stage(cache,usingCheckpoint,()=>true);
    }catch{/* Plain and compressed caches keep working if checkpoint storage is unavailable. */}
   },
+  replace:(cache:CachedWorkspace,isCurrent:()=>boolean)=>stage(cache,true,isCurrent),
   write(cache:CachedWorkspace){
    if(!base)return false;
    const changes:Edit[]=[];
