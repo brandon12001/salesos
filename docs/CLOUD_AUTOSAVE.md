@@ -1,5 +1,11 @@
 # SalesOS cloud autosave
 
+## Opening a newer cloud version with full browser storage
+
+On **Newer cloud changes found**, **Download my local changes** exports this tab’s accepted workspace. If there is also a **Download unsaved change** button, save that separate file to keep the edit the browser rejected. **Back up my changes and load cloud version** downloads the accepted workspace, stores a recovery copy in IndexedDB (or localStorage if necessary), then reads the latest cloud revision. Browser-only calls or notes stay in the backup. Local opt-outs and promised commitments still receive their usual replacement checks.
+
+When the cloud version is too large for the existing localStorage cache, SalesOS stages it in the account’s unused IndexedDB slot. A small pointer selects it only after the transaction commits. A failed pointer write leaves the previous workspace readable and the conflict open for retry. The same fallback handles a clean session receiving a substantially different cloud version. If the browser blocks both storage options, keep the tab and downloaded files, and open SalesOS in a separate browser profile to use the cloud copy.
+
 ## Logging calls when the compressed cache is full
 
 A signed-in tab prepares an account-specific workspace snapshot in IndexedDB after it acquires the browser's single-writer lock. Normal saves continue to use the existing JSON and gzip formats. If both exceed the localStorage quota, SalesOS can replace the previous entry atomically with the changes from that durable snapshot, the cloud revision and the pending-save flag. Both pieces must be present before a call can advance. The next session checks the account and snapshot token before recovering offline edits. A missing or unreadable snapshot stops loading and preserves the stored entry for recovery.

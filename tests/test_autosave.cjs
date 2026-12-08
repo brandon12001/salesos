@@ -8,7 +8,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'salesos-sync-'));
 const compile=cp.spawnSync(process.execPath,[path.resolve('node_modules/typescript/bin/tsc'),'--target','es2022','--module','commonjs','--skipLibCheck','--outDir',tmp,'--rootDir','src','src/lib/autosave.ts','src/lib/workspaceStore.ts','src/lib/workspaceSafety.ts','src/types.ts'],{encoding:'utf8'});
 if(compile.status!==0)throw Error(compile.stdout||compile.stderr);
 fs.symlinkSync(path.resolve('node_modules'),path.join(tmp,'node_modules'),'dir');
-const {Autosave,RevisionConflict}=require(path.join(tmp,'lib/autosave.js'));
+const {Autosave,RevisionConflict,WorkspaceSaveError}=require(path.join(tmp,'lib/autosave.js'));
 const {workspaceStore,accountKey,decodeAccountCache}=require(path.join(tmp,'lib/workspaceStore.js'));
 const {protectCloudReplacement}=require(path.join(tmp,'lib/workspaceSafety.js'));
 const clone=x=>structuredClone(x);
@@ -86,6 +86,30 @@ function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve
  const stopRecovery=deferred();durableStore.recover=()=>stopRecovery.promise;
  const stoppedRecovery=recovering.useCloudVersion();recovering.stop();stopRecovery.resolve();await stoppedRecovery;
  assert.equal(recoveryStorage.getItem(accountKey('account-a')),intactCache);
+ // A slow cloud replacement must yield to a newly edited local form and to sign-out.
+ const stagingServer=server(),stagingStorage=memory(),stagingStore=workspaceStore(stagingStorage,'account-a');
+ const originalWrite=stagingStore.write;
+ let stageStarted=deferred(),stageFinish=deferred();
+ stagingStore.write=cache=>{
+  if(cache.document.meta.test==='large cloud version')throw new WorkspaceSaveError();
+  originalWrite(cache);
+ };
+ stagingStore.replace=async(cache,isCurrent)=>{
+  stageStarted.resolve();await stageFinish.promise;
+  if(!isCurrent())return false;
+  originalWrite(cache);return true;
+ };
+ const staged=new Autosave({userId:'account-a',empty:core.newState(),guest:null,remote:stagingServer,store:stagingStore,validate:x=>x,delay:60000});all.push(staged);
+ await staged.start();
+ const newer=clone(staged.getSnapshot().document);newer.meta.test='large cloud version';await stagingServer.save(newer,1);
+ const cleanPull=staged.reconcile();await stageStarted.promise;
+ const localEdit=edit(staged,'typed during cloud replacement');stageFinish.resolve();await cleanPull;
+ assert.deepEqual(stagingStore.read().document,localEdit);assert.equal(stagingStore.read().dirty,true);
+ await staged.flush();assert.equal(staged.getSnapshot().status,'conflict');
+ stageStarted=deferred();stageFinish=deferred();
+ const restoreAfterConflict=staged.useCloudVersion();await stageStarted.promise;
+ const beforeStop=stagingStorage.getItem(accountKey('account-a'));staged.stop();stageFinish.resolve();await restoreAfterConflict;
+ assert.equal(stagingStorage.getItem(accountKey('account-a')),beforeStop);assert.deepEqual(stagingServer.get().document,newer);
  // Clean clients pull new remote data, while a local edit during a refresh is kept.
  const fresh=engine(shared);await fresh.start();edit(left,'external update');await left.flush();await fresh.reconcile();assert.equal(fresh.getSnapshot().document.meta.test,'external update');
  const loadGate=deferred(),load=shared.load;shared.load=()=>loadGate.promise;

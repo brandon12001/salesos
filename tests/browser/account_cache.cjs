@@ -1,4 +1,5 @@
 const assert=require('node:assert/strict');
+const {randomBytes}=require('node:crypto');
 module.exports=async function({other,saved,state,cache,restore,nav,openNew,core,calling,recoveryDownload,signin,context,page}){
  const fixture=calling('Fictional Cache Capacity Ltd');
  fixture.meta.cacheArchive='Fictional history archive — Café £ € 中文 👋; preserve every note and next action.\n'.repeat(30000);
@@ -70,12 +71,46 @@ module.exports=async function({other,saved,state,cache,restore,nav,openNew,core,
  await collision.getByRole('button',{name:'Save prospect',exact:true}).click();await collision.waitFor({state:'hidden'});
  const losingDraft=await state(other);
  const winner=await openNew(observer,'Fictional Cloud Winner Ltd');await winner.getByRole('button',{name:'Save prospect',exact:true}).click();await saved(observer);
- const winningDoc=await state(observer);await other.context().setOffline(false);await other.getByRole('heading',{name:'Newer cloud changes found'}).waitFor();
+ const changed=await state(observer);
+ // Neither the change set nor the full compressed cloud copy fits the losing browser.
+ changed.meta.fictionalEvidence=randomBytes(128*1024).toString('hex');
+ await restore(observer,changed);
+ const winning=await cache(observer),winningDoc=winning.document;
+ await other.context().setOffline(false);await other.getByRole('heading',{name:'Newer cloud changes found'}).waitFor();
  assert.deepEqual(await recoveryDownload(other,'Download my local changes','fictional-checkpoint-conflict.json'),losingDraft);
- await recoveryDownload(other,'Back up my changes and load cloud version','fictional-checkpoint-recovered.json');
- await saved(other);assert.deepEqual(await state(other),winningDoc);await fresh.close();
+ // Even a failure at the final pointer switch must leave the previous slot readable.
+ const originalMarker=await other.evaluate(key=>{
+  const before=localStorage.getItem(key);
+  window.testAccountWrite=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+   if(k===key&&JSON.parse(v).encoding==='salesos-checkpoint-v1'&&JSON.parse(v).changes.length===0)
+    throw new DOMException('Fictional blocked pointer','QuotaExceededError');
+   return window.testAccountWrite.call(this,k,v);
+  };
+  return before;
+ },current.key);
+ assert.deepEqual(await recoveryDownload(other,'Back up my changes and load cloud version','fictional-blocked-switch.json'),losingDraft);
+ await other.getByRole('alert').filter({hasText:'could not open the cloud copy in this browser'}).waitFor();
+ assert.equal(await other.evaluate(key=>localStorage.getItem(key),current.key),originalMarker);
+ assert.deepEqual(await state(other),losingDraft);assert.deepEqual(await cache(observer),winning);
+ await other.evaluate(()=>{Storage.prototype.setItem=window.testAccountWrite;delete window.testAccountWrite});
+ assert.deepEqual(await recoveryDownload(other,'Back up my changes and load cloud version','fictional-checkpoint-recovered.json'),losingDraft);
+ await saved(other);assert.deepEqual(await cache(other),winning);
+ const marker=await other.evaluate(key=>JSON.parse(localStorage.getItem(key)),current.key);
+ assert.equal(marker.encoding,'salesos-checkpoint-v1');assert.notEqual(marker.slot,JSON.parse(originalMarker).slot);
+ assert.deepEqual(marker.changes,[]);assert.equal(marker.dirty,false);
+ await other.reload();await saved(other);assert.deepEqual(await cache(other),winning);
+ await observer.reload();await saved(observer);assert.deepEqual(await cache(observer),winning);
+ const localBackup=await other.evaluate(async key=>{
+  const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('salesos-recovery-v1',1);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
+  try{return await new Promise((resolve,reject)=>{const r=db.transaction('workspaces').objectStore('workspaces').get(key+'.recovery');r.onsuccess=()=>resolve(r.result.document);r.onerror=()=>reject(r.error)})}
+  finally{db.close()}
+ },current.key);
+ assert.deepEqual(localBackup,losingDraft);assert.deepEqual(winningDoc.tasks.filter(t=>t.isCommitment),losingDraft.tasks.filter(t=>t.isCommitment));
+ await fresh.close();
  await other.evaluate(()=>localStorage.removeItem('fictional-full-store'));
  await restore(other,core.newState());
  console.log('PASS: Bad number with real exhausted gzip quota, exact once, offline restart/export, second browser, protected callback and guarded conflict recovery');
+ console.log('PASS: divergent cloud recovery at full quota, injected pointer failure, exact local backup, clean cloud revision across reload and a second browser');
  console.log('PASS: actual main-cache quota with 2MB+ Unicode snapshot, lossless synchronous compression, offline queue/reconnect, reload/sign-in, standard JSON export, promises/history intact and failing compressed save retains draft');
 };
