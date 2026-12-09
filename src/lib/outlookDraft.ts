@@ -9,8 +9,8 @@ import {restrictedRoutineEmail} from './kpiFirst';
 
 export type DraftSource = {callId:string} | {taskId:string};
 export type Wording = {subject:string; body:string};
-type Prepared = Wording & {evidence:string};
-type ContactCopy = Partial<Wording> & {leadId:string; evidence:string; hold?:boolean; from?:string};
+type Prepared = Wording & {evidence:string; missedCallBody?:string};
+type ContactCopy = Partial<Wording> & {leadId:string; evidence?:string; hold?:boolean; holdReason?:string; from?:string; missedCallBody?:string};
 type Preferences = {version:1; bcc:string; companies?:Record<string,Prepared>; contacts?:Record<string,ContactCopy>};
 export type OutlookDraft = Wording & {to:string; bcc:string; name:string; company:string; contactId:string; methodId:string; stamp:string; brief:string; needsWording:boolean};
 const emailAddress = /^[A-Z0-9!$'*+_~.^{}|=-]+@[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?)+$/i;
@@ -53,9 +53,9 @@ function coldWording(l:Lead):Wording{
   return {subject:'A question about international payments',body:'I’m with Lumon. We help businesses compare what reaches their account after a currency conversion.\n\nDo you ever invoice or pay in a currency other than sterling, or is everything settled in pounds?'};
 }
 type CopyChoice={copy:Wording|null;evidence:string};
-function chooseCopy(s:State,l:Lead,c:Contact,prior:CallContext|undefined,now:Date):CopyChoice|null{
+function chooseCopy(s:State,l:Lead,c:Contact,prior:CallContext|undefined,now:Date,recentMissedCall:boolean):CopyChoice|null{
   const preferences=outlookPreferences(s);
-  let copy:Wording|null=null;
+  let copy:(Wording & {missedCallBody?:string})|null=null;
   let evidence:string;
   if(prior){
     const prepared=preferences.contacts?.[c.id];
@@ -70,8 +70,11 @@ function chooseCopy(s:State,l:Lead,c:Contact,prior:CallContext|undefined,now:Dat
     evidence=evidenceKey([l.company,l.businessDescription||'',l.sector||'',l.standardisedIndustry||'']);
     copy=prepared?.evidence===evidence&&validCopy(prepared)?prepared:coldWording(l);
   }
-  const sender=emailMergeData(s).sender.trim();
-  return {evidence,copy:copy?{subject:copy.subject,body:checkedGreeting(c.name,c.firstName)+'\n\n'+copy.body+'\n\nBest regards,\n'+sender}:null};
+  // The ordinary copy remains suitable before a call or when returning later.
+  // Outlook supplies the user's work signature; avoid duplicating its sender.
+  const missed=copy&&recentMissedCall?{subject:copy.subject,body:copy.missedCallBody}:undefined;
+  const body=validCopy(missed)?missed.body:copy?.body;
+  return {evidence,copy:copy?{subject:copy.subject,body:checkedGreeting(c.name,c.firstName)+'\n\n'+body+'\n\nKind regards,'}:null};
 }
 function sameEmailTask(t:Task,l:Lead,c:Contact,methodId:string){
   return t.leadId===l.id&&t.status==='pending'&&t.type==='email'&&t.contactId===c.id&&(!t.methodId||t.methodId===methodId);
@@ -95,7 +98,7 @@ function previousSend(s:State,to:string,subject:string,now:Date){
     return recipient?.trim().toLowerCase()===address && (localDate(new Date(a.at))===today||a.emailSubject===subject);
   });
 }
-function resolveDraft(s:State,source:DraftSource,now:Date){
+function sourceContext(s:State,source:DraftSource,now:Date){
   let call:Activity|undefined;
   if('callId' in source){
     call=s.activities.find(a=>a.id===source.callId&&a.type==='Call');
@@ -106,6 +109,26 @@ function resolveDraft(s:State,source:DraftSource,now:Date){
   if(!t || (call ? t.status!=='completed'||t.leadId!==call.leadId : t.type!=='email'||!isDue(t,now)||restrictedRoutineEmail(s,t,now)))return null;
   const l=s.leads.find(l=>l.id===t.leadId),cid=call?call.contactId:t.contactId;
   if(!l||!cid)return null;
+  return {call,t,l,cid};
+}
+function contactHold(s:State,l:Lead,cid:string,now:Date){
+  const prepared=outlookPreferences(s).contacts?.[cid];
+  if(prepared?.leadId!==l.id)return '';
+  if(prepared.hold)return typeof prepared.holdReason==='string'&&prepared.holdReason.trim()?prepared.holdReason.trim().slice(0,300):'Email is on hold for this contact.';
+  if(prepared.from&&localDate(now)<prepared.from)return 'Email is held until '+prepared.from+'.';
+  return '';
+}
+export function outlookDraftHold(s:State,source:DraftSource,now:Date){
+  const context=sourceContext(s,source,now);
+  if(!context)return null;
+  const {l,cid}=context,reason=contactHold(s,l,cid,now),contact=l.contacts.find(c=>c.id===cid);
+  return reason&&contact?{name:contact.name,company:l.company,reason}:null;
+}
+function resolveDraft(s:State,source:DraftSource,now:Date){
+  const context=sourceContext(s,source,now);
+  if(!context)return null;
+  const {call,t,l,cid}=context;
+  if(contactHold(s,l,cid,now))return null;
   const route=channel(s,l,'email',cid,call?undefined:t.methodId);
   if(!route||!singleAddress(route.method.value))return null;
   const {contact:c,method}=route, to=method.value;
@@ -122,7 +145,9 @@ function resolveDraft(s:State,source:DraftSource,now:Date){
     const brief=s.activities.find(a=>a.id===history.brief!.id);
     if(brief?.answerReason==='Declined to speak')return null;
   }
-  const choice=chooseCopy(s,l,c,history?.conversation,now);
+  const elapsed=call?now.getTime()-new Date(call.at).getTime():-1;
+  const recentMissedCall=!!call&&elapsed>=0&&elapsed<=30*60*1000;
+  const choice=chooseCopy(s,l,c,history?.conversation,now,recentMissedCall);
   if(!choice || previousSend(s,to,choice.copy?.subject||'',now))return null;
   const copy=choice.copy||{subject:'',body:''};
   const prior=history?.conversation;
@@ -130,7 +155,7 @@ function resolveDraft(s:State,source:DraftSource,now:Date){
     'Give me a subject and two short paragraphs with one relevant question. I will add the greeting and sign-off. Use only the information below. Respect the buyer’s timing and channel. If the record calls for waiting, say so.',
     'Company: '+(l.businessDescription||l.sector||l.company),
     prior?'Last conversation with this person: '+[prior.outcome,prior.notes,prior.followUpNotes].filter(Boolean).join(' · '):'There is no recorded conversation with this person.',
-    call?'I just tried calling and got no answer.':'This is an email task.'+(t.origin==='post_call'?' '+[t.objective,t.description].filter(Boolean).join(' · '):'')].join('\n\n');
+    call?(recentMissedCall?'I just tried calling and got no answer.':'I tried calling earlier today and got no answer.'):'This is an email task.'+(t.origin==='post_call'?' '+[t.objective,t.description].filter(Boolean).join(' · '):'')].join('\n\n');
   const bcc=outlookPreferences(s).bcc||'';
   if(bcc&&!singleAddress(bcc))return null;
   const emailTask=call?routineAfterCall(s,t,l,c,method.id,now):t;
