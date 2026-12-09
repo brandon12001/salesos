@@ -1,3 +1,4 @@
+import {callableTopUpPlan,topUpCallableProspects} from './lib/callableTopUp';
 import {SeniorContacts} from './components/SeniorContacts';
 import {activeCallSupplyPlan,replenishActiveCallSupply,assertSupplyCallCurrent} from './lib/activeCallSupply';
 import {applyContactResearch} from './lib/contactResearch';
@@ -103,7 +104,7 @@ function Workspace({user}:{user?:User}){
    if(result&&typeof result==='object'&&'error' in result&&result.error)throw new Error(String(result.error));
    // Opt-in replenishment runs only after a saved user action. New CSV imports stay
    // passive by default; no auto-activation happens until the user enables it.
-   if(options.replenish!==false)core.autoReplenishReserve(draft);const violations=core.checkInvariants(draft) as string[];
+   if(options.replenish!==false&&draft.settings.callableTopUp!==1)core.autoReplenishReserve(draft);const violations=core.checkInvariants(draft) as string[];
    if(violations.length){throw new Error('Safety rule blocked save: '+violations.join('; '))}
    const event=options.feedback?executionFeedback(before,draft,new Date()):null;
    if(engine)engine.change(draft,options.source);else persistLocal(draft);stateRef.current=draft;setState(draft);if(event)setFeedback(event);return result;
@@ -113,6 +114,11 @@ function Workspace({user}:{user?:User}){
  useEffect(()=>{
   if(engine&&(!workspace?.snapshot.ready||syncStatus!=='saved'))return;
   const current=engine?engine.getSnapshot().document:stateRef.current;
+  const now=new Date();
+  if(current.settings.callableTopUp===1&&callableTopUpPlan(current,now).ready.length){
+   try{commit(s=>topUpCallableProspects(s,now),{replenish:false,source:'callable-top-up'})}catch(error){message((error as Error).message)}
+   return;
+  }
   const plan=activeCallSupplyPlan(current,new Date());if(!plan.add.length&&!plan.stale.length)return;
   try{commit(s=>replenishActiveCallSupply(s,new Date()),{replenish:false})}catch(error){message((error as Error).message)}
  },[state,engine,syncStatus,supplyDay,commit,message]);

@@ -31,7 +31,7 @@ export function callableDueTasks(s:State,now:Date){
  return filteredIndustryTasks(s,s.tasks.filter(t=>['call','callback'].includes(t.type)&&isDue(t,now))).filter(t=>core.isEligibleTask(s,t)&&!taskRestriction(s,t,now,false,s.settings.intelligenceMode===1));
 }
 export function reserveCallCandidates(s:State,now:Date,minimum=s.settings.reserveMinScore??60){
- if(!callKpi(s,now).active)return [];
+ if(s.settings.callableTopUp===1||!callKpi(s,now).active)return [];
  const focus=industryFocusConfig(s);
  return (core.reserveRank(s) as import('../types').Lead[]).filter(l=>
   (!focus.enabled||industryForLead(s,l)===focus.category)&&!core.reserveEligibility(s,l,minimum)&&core.commercialAutoEligible(s,l)&&!!channel(s,l,'call'));
@@ -48,6 +48,7 @@ export function reserveActivationSlots(s:State){
 // operator click. Do not refill for screen visits, settings or research edits.
 export function replenishCallSupply(s:State,now:Date,explicit=false):CallRefill{
  const available=callableDueTasks(s,now).length;
+ if(s.settings.callableTopUp===1)return {activated:0,skipped:0,names:[],available,remainingReserve:0};
  const candidates=reserveCallCandidates(s,now);
  const remainingReserve=candidates.length;
  const minutesLeft=Math.ceil(callKpi(s,now).remainingMinutes);

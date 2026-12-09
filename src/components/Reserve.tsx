@@ -1,3 +1,4 @@
+import {CALLABLE_TARGET,callableTopUpPlan} from '../lib/callableTopUp';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import type {Lead,State} from '../types';
 import {core} from '../lib/core';
@@ -6,8 +7,9 @@ import {reserveAvailability} from '../lib/reserveAvailability';
 import {industryFocusConfig,industryOptions,industryForLead,industryLabel} from '../lib/industryFocus';
 import {Badge,Empty,Icon,day} from './UI';
 
-type ReserveSettings={reserveAutoActivate:number;reserveSupplyFloor:number;reserveActivationBatch:number;reserveMinScore:number;reserveActiveCap:number;reserveIntelligentRefill:number};
+type ReserveSettings={callableTopUp:number;reserveAutoActivate:number;reserveSupplyFloor:number;reserveActivationBatch:number;reserveMinScore:number;reserveActiveCap:number;reserveIntelligentRefill:number};
 const settingsFrom=(s:State):ReserveSettings=>({
+  callableTopUp:s.settings.callableTopUp??0,
   reserveAutoActivate:s.settings.reserveAutoActivate??0,
   reserveSupplyFloor:s.settings.reserveSupplyFloor??20,
   reserveActivationBatch:s.settings.reserveActivationBatch??5,
@@ -32,9 +34,10 @@ export function LeadReserve({state,onActivate,onSettings,onImport,onReviewCRM,on
   const stale=ranked.filter(l=>l.researchDate&&core.daysBetween(core.today(),l.researchDate)>=30).length;
   const active=state.leads.filter(l=>l.leadPool!=='reserve'&&l.status==='Active'&&l.stage!=='First Trade'&&(industryFilter==='all'||industryForLead(state,l)===industryFilter)).length;
   const supply=core.leadSupply(state);
+  const topUp=useMemo(()=>callableTopUpPlan(state,new Date()),[state]);
   const update=(key:keyof ReserveSettings,value:number)=>setSettings(s=>({...s,[key]:value}));
   const save=()=>{
-    if(settings.reserveAutoActivate&&!state.settings.reserveAutoActivate&&!window.confirm('Enable automatic activation? SalesOS can immediately activate a small batch of highest-ranked eligible leads if task supply is low.'))return;
+    if(!settings.callableTopUp&&settings.reserveAutoActivate&&!state.settings.reserveAutoActivate&&!window.confirm('Enable automatic activation? SalesOS can immediately activate a small batch of highest-ranked eligible leads if task supply is low.'))return;
     onSettings(settings);
   };
   return <div className="page-content">
@@ -56,8 +59,12 @@ export function LeadReserve({state,onActivate,onSettings,onImport,onReviewCRM,on
     </section>
     {seniorContacts}
     <section className="panel stack">
-      <div className="section-between"><h2>Controlled automatic replenishment</h2><Badge tone={state.settings.reserveAutoActivate?'green':'muted'}>{state.settings.reserveAutoActivate?'Enabled':'Disabled by default'}</Badge></div>
-      <label className="check-row"><input type="checkbox" checked={!!settings.reserveAutoActivate} onChange={e=>update('reserveAutoActivate',e.target.checked?1:0)}/> Activate top eligible prospects when upcoming work drops below the floor</label>
+      <div className="section-between"><h2>Controlled automatic replenishment</h2><Badge tone={state.settings.callableTopUp||state.settings.reserveAutoActivate?'green':'muted'}>{state.settings.callableTopUp?'300-contact top-up enabled':state.settings.reserveAutoActivate?'Task-floor refill enabled':'Disabled'}</Badge></div>
+      <label className="check-row"><input type="checkbox" checked={settings.callableTopUp===1} onChange={e=>update('callableTopUp',e.target.checked?1:0)}/> Keep up to {CALLABLE_TARGET} callable cold contacts active</label>
+      <p role="status">{topUp.count} / {CALLABLE_TARGET} callable cold contacts. {topUp.projected<CALLABLE_TARGET? `The eligible reserve leaves a gap of ${CALLABLE_TARGET-topUp.projected}.`:'The eligible reserve can cover the target.'}</p>
+      <p className="hint">Uses checked, callable reserve contacts only. Rechecks when SalesOS opens, while it stays open and after saved changes. Does not send messages or replace existing prospects. Overrides task-floor replenishment while enabled.</p>
+      {settings.callableTopUp===1&&state.sequence[0]?.type!=='call'&&<p>Automatic top-up requires a call as the first sequence step.</p>}
+      <label className="check-row"><input type="checkbox" disabled={settings.callableTopUp===1} checked={!settings.callableTopUp&&!!settings.reserveAutoActivate} onChange={e=>update('reserveAutoActivate',e.target.checked?1:0)}/> Activate top eligible prospects when upcoming work drops below the floor</label>
       <label className="check-row"><input type="checkbox" checked={!!settings.reserveIntelligentRefill} onChange={e=>update('reserveIntelligentRefill',e.target.checked?1:0)}/> Use intelligent replenishment: count currently due safe work, with a refill-loop guard</label>
       <button className="btn secondary small" onClick={()=>setSettings(s=>({...s,reserveIntelligentRefill:1,reserveSupplyFloor:40,reserveActivationBatch:10,reserveMinScore:65}))}>Use suggested 40 / 10 / 65 rules</button>
       <p className="hint">Suggested rules do not enable automation. Auto-activation remains OFF until you explicitly enable it and save. In intelligent mode, settings/feedback changes cannot trigger repeated batches; a new completion or working day permits the next refill.</p>
