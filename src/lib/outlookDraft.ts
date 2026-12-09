@@ -9,10 +9,12 @@ import {restrictedRoutineEmail} from './kpiFirst';
 
 export type DraftSource = {callId:string} | {taskId:string};
 export type Wording = {subject:string; body:string};
-type Prepared = Wording & {evidence:string};
-type ContactCopy = Partial<Wording> & {leadId:string; evidence:string; hold?:boolean; from?:string};
+type ResearchSource = {url:string; title:string; fact?:string};
+type Research = {sources?:ResearchSource[]; researchNote?:string};
+type Prepared = Wording & Research & {evidence:string; missedCallBody?:string};
+type ContactCopy = Partial<Wording> & Research & {leadId:string; evidence:string; hold?:boolean; from?:string; missedCallBody?:string};
 type Preferences = {version:1; bcc:string; companies?:Record<string,Prepared>; contacts?:Record<string,ContactCopy>};
-export type OutlookDraft = Wording & {to:string; bcc:string; name:string; company:string; contactId:string; methodId:string; stamp:string; brief:string; needsWording:boolean};
+export type OutlookDraft = Wording & Research & {to:string; bcc:string; name:string; company:string; contactId:string; methodId:string; stamp:string; brief:string; needsWording:boolean; context:'missed_call'|'call_preview'|'email_task'};
 const emailAddress = /^[A-Z0-9!$'*+_~.^{}|=-]+@[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]*[A-Z0-9])?)+$/i;
 
 export function singleAddress(value:string){
@@ -52,10 +54,10 @@ function coldWording(l:Lead):Wording{
   if(/machin|equipment|wholesale|manufactur|distribut|import/i.test(sector))return {subject:'Exchange rates on supplier orders',body:'I work with businesses that quote a UK customer before an overseas supplier invoice is due. A rate move between those dates can change the margin on the order.\n\nIf that comes up for you, when do you usually fix the sterling cost?'};
   return {subject:'A question about international payments',body:'I’m with Lumon. We help businesses compare what reaches their account after a currency conversion.\n\nDo you ever invoice or pay in a currency other than sterling, or is everything settled in pounds?'};
 }
-type CopyChoice={copy:Wording|null;evidence:string};
-function chooseCopy(s:State,l:Lead,c:Contact,prior:CallContext|undefined,now:Date):CopyChoice|null{
+type CopyChoice=Research & {copy:Wording|null;evidence:string};
+function chooseCopy(s:State,l:Lead,c:Contact,prior:CallContext|undefined,now:Date,missedCall:boolean):CopyChoice|null{
   const preferences=outlookPreferences(s);
-  let copy:Wording|null=null;
+  let copy:(Wording & Research & {missedCallBody?:string})|null=null;
   let evidence:string;
   if(prior){
     const prepared=preferences.contacts?.[c.id];
@@ -68,10 +70,16 @@ function chooseCopy(s:State,l:Lead,c:Contact,prior:CallContext|undefined,now:Dat
   }else{
     const prepared=preferences.companies?.[l.id];
     evidence=evidenceKey([l.company,l.businessDescription||'',l.sector||'',l.standardisedIndustry||'']);
-    copy=prepared?.evidence===evidence&&validCopy(prepared)?prepared:coldWording(l);
+    const contact=preferences.contacts?.[c.id];
+    if(contact?.leadId===l.id&&contact.evidence===evidence){
+      if(contact.hold||(contact.from&&localDate(now)<contact.from))return null;
+      if(validCopy(contact))copy=contact;
+    }
+    if(!copy)copy=prepared?.evidence===evidence&&validCopy(prepared)?prepared:coldWording(l);
   }
-  const sender=emailMergeData(s).sender.trim();
-  return {evidence,copy:copy?{subject:copy.subject,body:checkedGreeting(c.name,c.firstName)+'\n\n'+copy.body+'\n\nBest regards,\n'+sender}:null};
+  const body=copy&&missedCall&&validCopy({...copy,body:copy.missedCallBody})?copy.missedCallBody:copy?.body;
+  const sources=Array.isArray(copy?.sources)?copy.sources.filter(item=>item&&typeof item.title==='string'&&typeof item.url==='string'&&/^https?:\/\//i.test(item.url)):[];
+  return {evidence,sources,researchNote:typeof copy?.researchNote==='string'?copy.researchNote:undefined,copy:copy?{subject:copy.subject,body:checkedGreeting(c.name,c.firstName)+'\n\n'+body+'\n\nKind regards,'}:null};
 }
 function sameEmailTask(t:Task,l:Lead,c:Contact,methodId:string){
   return t.leadId===l.id&&t.status==='pending'&&t.type==='email'&&t.contactId===c.id&&(!t.methodId||t.methodId===methodId);
@@ -103,17 +111,18 @@ function resolveDraft(s:State,source:DraftSource,now:Date){
     if(s.activities.some(a=>a.sourceCallId===call!.id))return null;
   }
   const t=s.tasks.find(t=>t.id===('taskId' in source?source.taskId:call?.taskId));
-  if(!t || (call ? t.status!=='completed'||t.leadId!==call.leadId : t.type!=='email'||!isDue(t,now)||restrictedRoutineEmail(s,t,now)))return null;
+  const callPreview=!call&&!!t&&['call','callback'].includes(t.type),callSource=!!call||callPreview;
+  if(!t || (call ? t.status!=='completed'||t.leadId!==call.leadId : callPreview ? !core.isEligibleTask(s,t)||!!taskRestriction(s,t,now,false,s.settings.intelligenceMode===1) : t.type!=='email'||!isDue(t,now)||restrictedRoutineEmail(s,t,now)))return null;
   const l=s.leads.find(l=>l.id===t.leadId),cid=call?call.contactId:t.contactId;
   if(!l||!cid)return null;
-  const route=channel(s,l,'email',cid,call?undefined:t.methodId);
+  const route=channel(s,l,'email',cid,callSource?undefined:t.methodId);
   if(!route||!singleAddress(route.method.value))return null;
   const {contact:c,method}=route, to=method.value;
-  const check=call?{...t,type:'email' as const,status:'pending',origin:'missed_call_email',contactId:cid,methodId:method.id,isCommitment:false}:t;
+  const check=callSource?{...t,type:'email' as const,status:'pending',origin:'missed_call_email',contactId:cid,methodId:method.id,isCommitment:false}:t;
   const restrictions=call&&t.fridayCallDate===localDate(now)?fridayView(s):s;
   if(taskRestriction(restrictions,check,now,true,false))return null;
   // Preserve timed promises and snoozes. A missed dial never brings them forward.
-  if(call&&s.tasks.some(p=>p.leadId===l.id&&p.status==='pending'&&(!p.contactId||p.contactId===cid)&&
+  if(callSource&&s.tasks.some(p=>p.leadId===l.id&&p.status==='pending'&&(!p.contactId||p.contactId===cid)&&
       (protectedTask(p)||p.type==='email'&&(p.dueTime||s.activities.some(a=>a.taskId===p.id&&a.outcome==='Snoozed')))&&!isDue(p,now)))return null;
   const merge=emailMergeData(s);
   if(merge.batches.some(b=>!b.closedAt&&b.rows.some(r=>r.status==='pending'&&r.email.toLowerCase()===to.toLowerCase())))return null;
@@ -122,7 +131,7 @@ function resolveDraft(s:State,source:DraftSource,now:Date){
     const brief=s.activities.find(a=>a.id===history.brief!.id);
     if(brief?.answerReason==='Declined to speak')return null;
   }
-  const choice=chooseCopy(s,l,c,history?.conversation,now);
+  const choice=chooseCopy(s,l,c,history?.conversation,now,!!call);
   if(!choice || previousSend(s,to,choice.copy?.subject||'',now))return null;
   const copy=choice.copy||{subject:'',body:''};
   const prior=history?.conversation;
@@ -130,11 +139,11 @@ function resolveDraft(s:State,source:DraftSource,now:Date){
     'Give me a subject and two short paragraphs with one relevant question. I will add the greeting and sign-off. Use only the information below. Respect the buyer’s timing and channel. If the record calls for waiting, say so.',
     'Company: '+(l.businessDescription||l.sector||l.company),
     prior?'Last conversation with this person: '+[prior.outcome,prior.notes,prior.followUpNotes].filter(Boolean).join(' · '):'There is no recorded conversation with this person.',
-    call?'I just tried calling and got no answer.':'This is an email task.'+(t.origin==='post_call'?' '+[t.objective,t.description].filter(Boolean).join(' · '):'')].join('\n\n');
+    call?'I just tried calling and got no answer.':callPreview?'This email is being prepared before the call. Do not say that a call has already been attempted.':'This is an email task.'+(t.origin==='post_call'?' '+[t.objective,t.description].filter(Boolean).join(' · '):'')].join('\n\n');
   const bcc=outlookPreferences(s).bcc||'';
   if(bcc&&!singleAddress(bcc))return null;
-  const emailTask=call?routineAfterCall(s,t,l,c,method.id,now):t;
-  const draft:OutlookDraft={...copy,to,bcc,brief,needsWording:!choice.copy,name:c.name,company:l.company,contactId:c.id,methodId:method.id,
+  const emailTask=call?routineAfterCall(s,t,l,c,method.id,now):callPreview?undefined:t;
+  const draft:OutlookDraft={...copy,to,bcc,brief,sources:choice.sources,researchNote:choice.researchNote,needsWording:!choice.copy,name:c.name,company:l.company,contactId:c.id,methodId:method.id,context:call?'missed_call':callPreview?'call_preview':'email_task',
     stamp:JSON.stringify([source,l.id,c.id,method.id,to,bcc,choice.evidence,copy.subject,copy.body,emailTask?.id||''])};
   return {l,c,method,call,emailTask,draft,evidence:choice.evidence};
 }
