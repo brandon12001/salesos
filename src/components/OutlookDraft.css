@@ -1,0 +1,13 @@
+.outlook-draft { padding: 12px 15px; margin-bottom: 10px; border: 1px solid #41688a; border-radius: 12px; background: #16283c; color: #eef4fb; }
+.outlook-draft-row, .outlook-draft-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.outlook-draft-person { display: grid; gap: 3px; flex: 1 1 210px; }
+.outlook-draft .micro-label { color: #abc7e3; }
+.outlook-draft a.btn { text-decoration: none; }
+.outlook-draft a[aria-disabled=true] { opacity: .55; }
+.outlook-draft-tools { margin-top: 6px; align-items: flex-start; }
+.outlook-draft-tools details { flex: 1; min-width: 170px; }
+.outlook-draft-tools summary { cursor: pointer; font-size: 13px; color: #c4daee; padding: 4px 0; }
+.outlook-draft-fields { display: grid; gap: 8px; padding-top: 8px; }
+.outlook-draft-fields small { overflow-wrap: anywhere; color: #c4daee; }
+.outlook-draft-fields label { display: grid; gap: 3px; }
+.outlook-draft-fields .btn { justify-self: start; }

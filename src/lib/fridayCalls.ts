@@ -79,7 +79,7 @@ function smallFiling(l:Lead) {
     })
   );
 }
-function fridayView(s:State) {
+export function fridayView(s:State) {
   const view={...s,meta:{...s.meta}};
   setWorkQueue(view,'small_business');
   return view;
@@ -178,5 +178,6 @@ export function prepareFridayCall(s:State,expected:FridayCall,now:Date):Task {
   if (!task) throw Error('This Friday call is no longer available.');
   assertSupplyCallCurrent(s,task,now);
   assertPendingAction(fridayView(s),task,now);
+  task.fridayCallDate=row.date;
   return task;
 }

@@ -9,8 +9,8 @@ import {researchBrief} from '../lib/researchBrief';
 import {CompanyDescription} from './CompanyDescription';
 import {Icon} from './UI';
 
-type Props={state:State;sync?:ReactNode;onExit:()=>void;onCopy:(c:FridayCall)=>void;onLog:(c:FridayCall,action:string)=>void};
-export function FridayMode({state,sync,onExit,onCopy,onLog}:Props) {
+type Props={missedOffer?:ReactNode;state:State;sync?:ReactNode;onExit:()=>void;onCopy:(c:FridayCall)=>void;onLog:(c:FridayCall,action:string)=>void};
+export function FridayMode({missedOffer,state,sync,onExit,onCopy,onLog}:Props) {
   const [now,setNow]=useState(()=>new Date()), [smallOnly,setSmallOnly]=useState(false);
   const [skipped,setSkipped]=useState<string[]>([]);
   const day=fridayDate(now);
@@ -57,6 +57,7 @@ export function FridayMode({state,sync,onExit,onCopy,onLog}:Props) {
   return <section className="friday-mode" aria-label="Friday Mode">
     <header className="focus-toolbar"><h1>Friday Mode</h1><span className="toolbar-spacer"/>{sync}<button className="btn secondary small" onClick={onExit}>Back to Focus</button></header>
     <div className="friday-calls">
+      {missedOffer}
       <div className="friday-progress"><div><strong>{kpi.remainingSeconds?Math.ceil(kpi.remainingSeconds/60)+' min to target':'100-minute target reached'}</strong><span>{kpi.totalMinutes.toFixed(1)} / 100 KPI minutes</span></div><progress aria-label="Friday KPI minutes" max={100} value={Math.min(100,kpi.totalMinutes)}/></div>
       {promises>0 && <button className="btn secondary small" onClick={onExit}>Return to {promises} due promised {promises===1?'action':'actions'}</button>}
       <div className="friday-filter"><strong aria-live="polite">{ready.length} {ready.length===1?'number':'numbers'} ready</strong><label><input type="checkbox" checked={smallOnly} onChange={e=>setSmallOnly(e.target.checked)}/> Small businesses only</label></div>
