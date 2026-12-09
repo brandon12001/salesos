@@ -1,3 +1,4 @@
+import {outlookPreferences} from '../lib/outlookDraft';
 import {CallPreparationImport} from './CallPreparation';
 import {CountryResearchList} from './CountryResearchList';
 import type {CallPrepPlan} from '../lib/callPreparation';
@@ -10,7 +11,10 @@ import {planCompanyEnrichment,type EnrichmentPlan} from '../lib/companyEnrichmen
 import {cloud,pullSnapshot,pushSnapshot} from '../lib/cloud';
 import {Badge,Icon} from './UI';
 import {IntelligenceSettings} from './Intelligence';
-export function Settings({onApplyCallPrep,cloudPanel,state,onRestore,onImport,onEnrichmentImport,onDemo,onTargets,onSequence,notify,onEvidence}:{onApplyCallPrep:(plan:CallPrepPlan)=>string|void;cloudPanel?:ReactNode;state:State;onRestore:(s:State)=>void;onImport:(text:string)=>ImportStats|null;onEnrichmentImport:(plan:EnrichmentPlan)=>boolean;onDemo:()=>void;onTargets:(x:Record<string,number>)=>void;onSequence:(steps:State['sequence'])=>void;notify:(message:string)=>void;onEvidence:(l:State['leads'][number])=>void}){
+export function Settings({onSaveBcc,onApplyCallPrep,cloudPanel,state,onRestore,onImport,onEnrichmentImport,onDemo,onTargets,onSequence,notify,onEvidence}:{onSaveBcc:(value:string)=>void;onApplyCallPrep:(plan:CallPrepPlan)=>string|void;cloudPanel?:ReactNode;state:State;onRestore:(s:State)=>void;onImport:(text:string)=>ImportStats|null;onEnrichmentImport:(plan:EnrichmentPlan)=>boolean;onDemo:()=>void;onTargets:(x:Record<string,number>)=>void;onSequence:(steps:State['sequence'])=>void;notify:(message:string)=>void;onEvidence:(l:State['leads'][number])=>void}){
+ const savedBcc=outlookPreferences(state).bcc||'';
+ const [bcc,setBcc]=useState(savedBcc);
+ useEffect(()=>setBcc(savedBcc),[savedBcc]);
  const [clarityCsv,setClarityCsv]=useState(''),[clarityFilename,setClarityFilename]=useState(''),[replaceResearchCopy,setReplaceResearchCopy]=useState(false);
  const [csv,setCsv]=useState(''),[filename,setFilename]=useState(''),[targets,setTargets]=useState({...state.settings}),[seq,setSeq]=useState(state.sequence.map(s=>({...s})));
  const [email,setEmail]=useState(''),[cloudEmail,setCloudEmail]=useState(''),[cloudBusy,setCloudBusy]=useState(false);
@@ -28,6 +32,9 @@ export function Settings({onApplyCallPrep,cloudPanel,state,onRestore,onImport,on
  {cloudPanel}
  <CallPreparationImport state={state} onApply={onApplyCallPrep}/>
  <section className="panel stack"><h2>Execution feedback</h2><label className="check-row"><input type="checkbox" checked={state.settings.celebrationEffects!==0} onChange={e=>onTargets({celebrationEffects:e.target.checked?1:0})}/> Celebratory milestone effects</label>{state.settings.kpiFirstMode!==1&&<label className="check-row"><input type="checkbox" checked={state.settings.callMilestoneFeedback===1} onChange={e=>onTargets({callMilestoneFeedback:e.target.checked?1:0})}/> Daily call milestones (25, 50, 100, 200)</label>}{state.settings.kpiFirstMode===1&&<p className="hint">Daily performance goal: 100 KPI minutes. Every outgoing dial earns 1 minute plus its recorded call time. Call count has no separate threshold.</p>}<p className="hint">Basic completion confirmation stays visible. Reduced-motion preferences disable movement. Call milestones do not change XP or buyer progression.</p></section>
+ <section className="panel"><h2>Outlook drafts</h2><form onSubmit={e=>{e.preventDefault();onSaveBcc(bcc)}}>
+  <label>Salesforce Bcc (optional)<input type="email" value={bcc} onChange={e=>setBcc(e.target.value)} autoComplete="off" placeholder="Your Email to Salesforce address"/></label>
+  <button className="btn secondary small" type="submit" disabled={bcc===savedBcc}>Save Bcc</button></form></section>
  <IntelligenceSettings state={state} onSettings={onTargets} onEvidence={onEvidence}/>
  <section className="panel stack" aria-label="Company clarity enrichment">
  <div className="section-between"><h2>Update company descriptions & industries</h2><Badge tone="blue">Existing companies only</Badge></div>
