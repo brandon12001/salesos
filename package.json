@@ -9,10 +9,10 @@
     "preview": "vite preview",
     "test:engine": "node tests/test_core.cjs",
     "test:import": "node tests/test_importer.cjs",
-    "test": "npm run test:engine && npm run test:import && npm run test:reserve && npm run test:autosave && npm run test:intelligence && npm run test:focus && npm run test:salesforce-contacts && npm run test:research-feedback && npm run test:industry && npm run test:company-enrichment && npm run test:call-preparation && npm run test:work-queues && npm run test:kpi-first && npm run test:call-log && npm run test:lead-factory && npm run test:lead-research-api && npm run test:lead-research-web && npm run test:lead-research-esm && npm run test:rule-score && npm run test:registry-quality && npm run test:performance && npm run test:pre-search && npm run test:company-context && npm run test:hmrc-first && npm run test:research-budget && npm run test:opportunities && npm run test:email-merge && npm run test:outlook-draft && npm run test:callback-retry && npm run test:lusha-intake && npm run test:hmrc-provider && npm run test:active-call-supply && npm run test:commercial && npm run test:conversation && npm run test:friday",
+    "test": "npm run test:engine && npm run test:import && npm run test:reserve && npm run test:autosave && npm run test:intelligence && npm run test:focus && npm run test:salesforce-contacts && npm run test:research-feedback && npm run test:industry && npm run test:company-enrichment && npm run test:call-preparation && npm run test:work-queues && npm run test:kpi-first && npm run test:call-log && npm run test:lead-factory && npm run test:lead-research-api && npm run test:lead-research-web && npm run test:lead-research-esm && npm run test:rule-score && npm run test:registry-quality && npm run test:performance && npm run test:pre-search && npm run test:company-context && npm run test:hmrc-first && npm run test:research-budget && npm run test:opportunities && npm run test:email-merge && npm run test:outlook-draft && npm run test:callback-retry && npm run test:lusha-intake && npm run test:hmrc-provider && npm run test:active-call-supply && npm run test:commercial && npm run test:conversation && npm run test:friday && npm run test:callable-top-up",
     "test:reserve": "node tests/test_reserve.cjs",
     "test:autosave": "node tests/test_autosave.cjs",
-    "test:browser": "node tests/browser/run.cjs && node tests/browser/friday_calls.cjs && node tests/browser/outlook_draft.cjs",
+    "test:browser": "node tests/browser/run.cjs && node tests/browser/friday_calls.cjs && node tests/browser/outlook_draft.cjs && node tests/browser/callable_top_up.cjs",
     "test:intelligence": "node tests/test_intelligence.cjs",
     "test:focus": "node tests/test_focus_workflow.cjs",
     "test:salesforce-contacts": "node tests/test_salesforce_contacts.cjs",
@@ -43,7 +43,8 @@
     "test:active-call-supply": "node tests/test_active_call_supply.cjs",
     "test:friday": "node tests/test_friday_calls.cjs",
     "test:commercial": "node tests/test_commercial_suitability.cjs",
-    "test:conversation": "node tests/test_conversation_history.cjs"
+    "test:conversation": "node tests/test_conversation_history.cjs",
+    "test:callable-top-up": "node tests/test_callable_top_up.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.0",
