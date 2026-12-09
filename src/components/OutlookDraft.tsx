@@ -1,4 +1,4 @@
-import {useMemo,useState} from 'react';
+import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {State} from '../types';
 import {buildOutlookDraft,outlookLink,type DraftSource,type OutlookDraft,type Wording} from '../lib/outlookDraft';
 import './OutlookDraft.css';
@@ -15,12 +15,14 @@ export function DraftOffer({state,source,current,copy,onSave,onDismiss,onConfirm
 function DraftCard({draft,source,current,copy,onSave,onDismiss,onConfirm}:Omit<Props,'state'>&{draft:OutlookDraft}){
   const [subject,setSubject]=useState(draft.subject),[body,setBody]=useState(draft.body),[error,setError]=useState('');
   const missed='callId' in source, href=outlookLink({...draft,subject,body});
+  const panel=useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{if(missed)panel.current?.scrollIntoView({block:'nearest',inline:'nearest'})},[missed,draft.stamp]);
   function ready(){
     const fresh=buildOutlookDraft(current(),source,new Date());
     if(fresh?.stamp===draft.stamp&&href){setError('');return true}
     setError('Review the recipient, subject and message before opening this draft.');return false;
   }
-  return <section className="outlook-draft" aria-label={missed?'Email after no answer':'Outlook email draft'}>
+  return <section ref={panel} className="outlook-draft" aria-label={missed?'Email after no answer':'Outlook email draft'}>
     <div className="outlook-draft-row">
       <div className="outlook-draft-person"><span className="micro-label">{missed?'NO ANSWER · EMAIL FOLLOW-UP':'EMAIL DRAFT'}</span>
         <strong>{draft.name} · {draft.company}</strong></div>

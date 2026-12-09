@@ -18,8 +18,10 @@ async function exercise(page,url){
   const first=await card.getAttribute('data-task-id'),initial=await read();
   const person=t=>{const task=initial.tasks.find(v=>v.id===t);return initial.leads.find(l=>l.id===task.leadId).contacts[0]};
   const mailbox=c=>c.methods.find(m=>m.kind==='email').value;
+  await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
   await card.getByRole('button',{name:/^No answer/i}).click();
   const link=offer.getByRole('link',{name:'Open in Outlook'});await link.waitFor();
+  assert.ok(await link.evaluate(el=>{const rect=el.getBoundingClientRect();return rect.top>=0&&rect.bottom<=window.innerHeight}),'suggestion is visible after reading a long card');
   const parsed=()=>link.getAttribute('href').then(href=>new URL(href));
   assert.equal(decodeURIComponent((await parsed()).pathname),mailbox(person(first)));
   const second=await card.getAttribute('data-task-id');assert.notEqual(first,second);
