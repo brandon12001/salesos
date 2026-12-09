@@ -1,6 +1,6 @@
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {State} from '../types';
-import {buildOutlookDraft,outlookLink,type DraftSource,type OutlookDraft,type Wording} from '../lib/outlookDraft';
+import {buildOutlookDraft,outlookDraftHold,outlookLink,type DraftSource,type OutlookDraft,type Wording} from '../lib/outlookDraft';
 import './OutlookDraft.css';
 
 type Props={
@@ -9,7 +9,12 @@ type Props={
 };
 export function DraftOffer({state,source,current,copy,onSave,onDismiss,onConfirm}:Props){
   const id='callId' in source?source.callId:source.taskId;
-  const draft=useMemo(()=>buildOutlookDraft(state,source,new Date()),[state,id]);
+  const {draft,hold}=useMemo(()=>{const now=new Date();return {draft:buildOutlookDraft(state,source,now),hold:outlookDraftHold(state,source,now)}},[state,id]);
+  if(hold)return <section className="outlook-draft" aria-label="Outlook email on hold">
+    <div className="outlook-draft-row"><div className="outlook-draft-person"><span className="micro-label">EMAIL ON HOLD</span><strong>{hold.name} · {hold.company}</strong></div>
+      {onDismiss&&<button type="button" className="btn quiet small" onClick={onDismiss}>Dismiss</button>}
+    </div><p>{hold.reason}</p>
+  </section>;
   return draft?<DraftCard key={draft.stamp} draft={draft} source={source} current={current} copy={copy} onSave={onSave} onDismiss={onDismiss} onConfirm={onConfirm}/>:null;
 }
 function DraftCard({draft,source,current,copy,onSave,onDismiss,onConfirm}:Omit<Props,'state'>&{draft:OutlookDraft}){

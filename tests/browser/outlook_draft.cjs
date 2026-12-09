@@ -6,9 +6,11 @@ async function exercise(page,url){
   await page.evaluate(()=>{
     const core=window.SalesCore,s=core.newState();
     Object.assign(s.settings,{intelligenceMode:2,kpiFirstMode:0,coldCallMode:0,reserveAutoActivate:0});
-    s.meta.outlookEmail={version:1,bcc:'archive+qa@fictional.example'};
+    s.meta.outlookEmail={version:1,bcc:'archive+qa@fictional.example',companies:{}};
+    const evidence=parts=>{let hash=2166136261;for(const char of JSON.stringify(parts))hash=Math.imul(hash^char.charCodeAt(0),16777619);return(hash>>>0).toString(16)};
     for(const [name,first,num] of [['Fictional North','Maya',321],['Fictional South','Jamie',322]]){
-      core.createLead(s,{company:name,contact:first+' Test',title:'Finance Director',email:first.toLowerCase()+'@fictional.example',mobile:'07700900'+num,sector:'Recruitment',crmClearance:'cleared',crmCheckedAt:core.today()});
+      const l=core.createLead(s,{company:name,contact:first+' Test',title:'Finance Director',email:first.toLowerCase()+'@fictional.example',mobile:'07700900'+num,sector:'Recruitment',crmClearance:'cleared',crmCheckedAt:core.today()});
+      s.meta.outlookEmail.companies[l.id]={evidence:evidence([l.company,l.businessDescription||'',l.sector||'',l.standardisedIndustry||'']),subject:'FX quote for '+name,body:'A comparison for '+name+' overseas placements.',missedCallBody:'I just tried to call you about '+name+' overseas placements. Would you be interested in an FX quote?'};
     }
     localStorage.setItem(core.KEY,JSON.stringify(s));
   });
@@ -27,6 +29,9 @@ async function exercise(page,url){
   const second=await card.getAttribute('data-task-id');assert.notEqual(first,second);
   const saved=await read();assert.equal(saved.activities.filter(a=>a.type==='Call').length,initial.activities.filter(a=>a.type==='Call').length+1);
   assert.equal((await parsed()).searchParams.get('bcc'),'archive+qa@fictional.example');
+  const firstCompany=initial.leads.find(l=>l.contacts.some(c=>c.id===person(first).id)).company;
+  assert.match((await parsed()).searchParams.get('body'),new RegExp('I just tried to call you about '+firstCompany));
+  assert.ok((await parsed()).searchParams.get('body').endsWith('\r\n\r\nKind regards,'),'message leaves the sender signature to Outlook');
   await offer.getByText('Review or edit draft').click();await offer.getByLabel('Subject',{exact:true}).fill('Fictional R&D + FX');
   assert.equal((await parsed()).searchParams.get('subject'),'Fictional R&D + FX');
   // Intercept only the native handoff; no mailbox is involved in this suite.
@@ -41,7 +46,17 @@ async function exercise(page,url){
   const final=await read(),sends=final.activities.filter(a=>a.sourceCallId);
   assert.equal(sends.length,1);assert.equal(sends[0].emailRecipient,mailbox(person(second)));
   await page.reload();assert.equal(await offer.count(),0);
-  console.log('PASS: immediate missed-call draft, exact recipient across queue advance, Bcc, preview edits, reload, dismissal, keyboard and manual confirmation.');
+  await page.evaluate(({s,contactId})=>{
+    const l=s.leads.find(l=>l.contacts.some(c=>c.id===contactId));
+    s.meta.outlookEmail.contacts={[contactId]:{leadId:l.id,hold:true,holdReason:'Contact email needs verification'}};
+    localStorage.setItem(window.SalesCore.KEY,JSON.stringify(s));
+  },{s:initial,contactId:person(first).id});
+  await page.reload();await card.getByRole('button',{name:/^No answer/i}).click();
+  const hold=page.getByRole('region',{name:'Outlook email on hold'});await hold.waitFor();
+  assert.match(await hold.innerText(),/Contact email needs verification/);assert.match(await hold.innerText(),new RegExp(person(first).name));
+  assert.equal(await page.getByRole('link',{name:'Open in Outlook'}).count(),0);
+  const heldState=await read();await hold.getByRole('button',{name:'Dismiss'}).click();assert.deepEqual(await read(),heldState);
+  console.log('PASS: immediate bespoke missed-call draft, exact recipient across queue advance, Bcc, Outlook signature ownership, preview edits, reload, dismissal, keyboard, manual confirmation and visible cold-contact hold.');
 }
 module.exports=exercise;
 if(require.main===module)(async()=>{
