@@ -18,6 +18,12 @@ async function exercise(page,url){
   const first=await card.getAttribute('data-task-id'),initial=await read();
   const person=t=>{const task=initial.tasks.find(v=>v.id===t);return initial.leads.find(l=>l.id===task.leadId).contacts[0]};
   const mailbox=c=>c.methods.find(m=>m.kind==='email').value;
+  const prepared=page.getByRole('region',{name:'Prepared call email'}),preparedLink=prepared.getByRole('link',{name:'Open in Outlook'});
+  await preparedLink.waitFor();assert.equal(decodeURIComponent(new URL(await preparedLink.getAttribute('href')).pathname),mailbox(person(first)));
+  const preparedBody=new URL(await preparedLink.getAttribute('href')).searchParams.get('body');
+  assert.ok(preparedBody.endsWith('\r\n\r\nKind regards,'));assert.doesNotMatch(preparedBody,/just tried|Best regards/);
+  await preparedLink.evaluate(el=>el.addEventListener('click',event=>event.preventDefault(),{once:true}));
+  await preparedLink.click();assert.deepEqual(await read(),initial,'opening a prepared email never records a call or send');
   await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
   await card.getByRole('button',{name:/^No answer/i}).click();
   const link=offer.getByRole('link',{name:'Open in Outlook'});await link.waitFor();
@@ -25,6 +31,7 @@ async function exercise(page,url){
   const parsed=()=>link.getAttribute('href').then(href=>new URL(href));
   assert.equal(decodeURIComponent((await parsed()).pathname),mailbox(person(first)));
   const second=await card.getAttribute('data-task-id');assert.notEqual(first,second);
+  assert.equal(decodeURIComponent(new URL(await preparedLink.getAttribute('href')).pathname),mailbox(person(second)),'upcoming call and previous missed-call drafts keep separate recipients');
   const saved=await read();assert.equal(saved.activities.filter(a=>a.type==='Call').length,initial.activities.filter(a=>a.type==='Call').length+1);
   assert.equal((await parsed()).searchParams.get('bcc'),'archive+qa@fictional.example');
   await offer.getByText('Review or edit draft').click();await offer.getByLabel('Subject',{exact:true}).fill('Fictional R&D + FX');
@@ -41,7 +48,7 @@ async function exercise(page,url){
   const final=await read(),sends=final.activities.filter(a=>a.sourceCallId);
   assert.equal(sends.length,1);assert.equal(sends[0].emailRecipient,mailbox(person(second)));
   await page.reload();assert.equal(await offer.count(),0);
-  console.log('PASS: immediate missed-call draft, exact recipient across queue advance, Bcc, preview edits, reload, dismissal, keyboard and manual confirmation.');
+  console.log('PASS: ready pre-call email, signature-free close, immediate missed-call draft, exact recipients across queue advance, Bcc, preview edits, reload, dismissal, keyboard and manual confirmation.');
 }
 module.exports=exercise;
 if(require.main===module)(async()=>{

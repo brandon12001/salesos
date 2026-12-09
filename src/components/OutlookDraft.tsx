@@ -22,9 +22,9 @@ function DraftCard({draft,source,current,copy,onSave,onDismiss,onConfirm}:Omit<P
     if(fresh?.stamp===draft.stamp&&href){setError('');return true}
     setError('Review the recipient, subject and message before opening this draft.');return false;
   }
-  return <section ref={panel} className="outlook-draft" aria-label={missed?'Email after no answer':'Outlook email draft'}>
+  return <section ref={panel} className="outlook-draft" aria-label={missed?'Email after no answer':draft.context==='call_preview'?'Prepared call email':'Outlook email draft'}>
     <div className="outlook-draft-row">
-      <div className="outlook-draft-person"><span className="micro-label">{missed?'NO ANSWER · EMAIL FOLLOW-UP':'EMAIL DRAFT'}</span>
+      <div className="outlook-draft-person"><span className="micro-label">{missed?'NO ANSWER · EMAIL FOLLOW-UP':draft.context==='call_preview'?'PREPARED EMAIL':'EMAIL DRAFT'}</span>
         <strong>{draft.name} · {draft.company}</strong></div>
       {!draft.needsWording&&<a className="btn primary" href={href||undefined} aria-disabled={!href} onClick={e=>{if(!ready())e.preventDefault()}}>Open in Outlook</a>}
       {onDismiss&&<button type="button" className="btn quiet small" onClick={onDismiss}>Dismiss</button>}
@@ -33,12 +33,17 @@ function DraftCard({draft,source,current,copy,onSave,onDismiss,onConfirm}:Omit<P
       <details><summary>{draft.needsWording?'Prepare from call notes':'Review or edit draft'}</summary>
         <div className="outlook-draft-fields">
           <small>To · {draft.to}</small>{draft.bcc&&<small>Bcc · {draft.bcc}</small>}
+          <small>Opens your default mail app. Use Outlook with your work account and saved signature.</small>
           <button className="btn secondary small" onClick={()=>{const fresh=buildOutlookDraft(current(),source,new Date());if(fresh?.stamp===draft.stamp)copy(fresh.brief)}}>Copy brief for ChatGPT</button>
           {draft.needsWording&&<small>Paste the subject and paragraphs here. SalesOS adds the greeting and sign-off.</small>}
           <label>Subject<input value={subject} maxLength={150} onChange={e=>setSubject(e.target.value)}/></label>
           <label>Message<textarea value={body} rows={7} maxLength={draft.needsWording?1250:1600} onChange={e=>setBody(e.target.value)}/></label>
           {draft.needsWording?<button className="btn primary small" disabled={!subject.trim()||!body.trim()} onClick={()=>onSave(source,draft.stamp,{subject,body})}>Save draft</button>:
             <button className="btn secondary small" onClick={()=>{if(ready())copy(body)}}>Copy message</button>}
+          {!!(draft.sources?.length||draft.researchNote)&&<details><summary>Research behind this email</summary>
+            {draft.researchNote&&<p>{draft.researchNote}</p>}
+            {!!draft.sources?.length&&<ul>{draft.sources.map((item,i)=><li key={item.url+':'+i}><a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a>{typeof item.fact==='string'&&item.fact&&<small> · {item.fact}</small>}</li>)}</ul>}
+          </details>}
         </div>
       </details>
       {!draft.needsWording&&missed&&onConfirm&&<button className="btn secondary small" onClick={()=>{if(ready())onConfirm(source.callId,draft.stamp,subject)}}>I sent it</button>}
