@@ -2,6 +2,8 @@
 
 An actionable call or callback can show its selected contact's prepared email in Focus. After a genuine No Answer outcome, the existing follow-up panel stays tied to the person just called while Focus moves on. Opening a draft or reviewing its research creates no call, email activity, task completion or XP. The existing explicit sent confirmation remains necessary after sending in Outlook.
 
+In Focus Mode and Friday Mode, **Log no answer + open email** sits next to **No answer**. It records the missed call and immediately opens its draft for review in Outlook. It requires an eligible draft and a configured Bcc. **No answer** and the N shortcut only record the call. The missed-call panel still offers **Open in Outlook** and **I sent it**.
+
 The button uses a standard `mailto:` link with separately encoded recipient, Bcc, subject and CRLF body. The user's default mail handler must be Outlook, and the work account and signature are selected in Outlook. SalesOS does not access the mailbox or force a From account. It appends only `Kind regards,`; it does not append the mail-merge sender's name or a second company signature. Native Outlook launch and signature behaviour remain dependent on the user's mail-handler settings.
 
 ## Private prepared copy

@@ -1,7 +1,16 @@
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
-import type {State} from '../types';
-import {buildOutlookDraft,outlookLink,type DraftSource,type OutlookDraft,type Wording} from '../lib/outlookDraft';
+import type {FridayCall} from '../lib/fridayCalls';
+import type {State,Task} from '../types';
+import {buildOutlookDraft,callEmailPreview,outlookLink,type DraftSource,type OutlookDraft,type Wording} from '../lib/outlookDraft';
 import './OutlookDraft.css';
+
+type CallEmailProps={state:State;task:Task;now:Date;friday?:FridayCall;disabled?:boolean;onClick:(draft:OutlookDraft)=>void};
+export function NoAnswerEmailButton({state,task,now,friday,disabled,onClick}:CallEmailProps){
+  const draft=useMemo(()=>callEmailPreview(state,task,now,friday),[state,task,now,friday]);
+  return <button className="btn secondary" disabled={disabled||!draft}
+    title={draft?'Record no answer and open the draft in Outlook for review':'Requires an eligible email draft and configured BCC'}
+    onClick={event=>{if(event.detail<=1&&draft)onClick(draft)}}>Log no answer + open email</button>;
+}
 
 type Props={
   state:State; source:DraftSource; current:()=>State; copy:(value:string)=>void;

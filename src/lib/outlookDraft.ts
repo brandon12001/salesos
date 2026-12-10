@@ -4,7 +4,7 @@ import {conversationIndex, type CallContext} from './conversationHistory';
 import {checkedGreeting, emailMergeData} from './emailMerge';
 import {channel, taskRestriction} from './intelligence/eligibility';
 import {isDue, localDate, protectedTask} from './intelligence/evidence';
-import {fridayView} from './fridayCalls';
+import {fridayView, type FridayCall} from './fridayCalls';
 import {restrictedRoutineEmail} from './kpiFirst';
 
 export type DraftSource = {callId:string} | {taskId:string};
@@ -103,14 +103,14 @@ function previousSend(s:State,to:string,subject:string,now:Date){
     return recipient?.trim().toLowerCase()===address && (localDate(new Date(a.at))===today||a.emailSubject===subject);
   });
 }
-function resolveDraft(s:State,source:DraftSource,now:Date){
+function resolveDraft(s:State,source:DraftSource,now:Date,preview?:Task){
   let call:Activity|undefined;
   if('callId' in source){
     call=s.activities.find(a=>a.id===source.callId&&a.type==='Call');
     if(!call||(call.callOutcome?call.callOutcome!=='no_answer':call.outcome!=='No answer')||localDate(new Date(call.at))!==localDate(now))return null;
     if(s.activities.some(a=>a.sourceCallId===call!.id))return null;
   }
-  const t=s.tasks.find(t=>t.id===('taskId' in source?source.taskId:call?.taskId));
+  const t=preview??s.tasks.find(t=>t.id===('taskId' in source?source.taskId:call?.taskId));
   const callPreview=!call&&!!t&&['call','callback'].includes(t.type),callSource=!!call||callPreview;
   if(!t || (call ? t.status!=='completed'||t.leadId!==call.leadId : callPreview ? !core.isEligibleTask(s,t)||!!taskRestriction(s,t,now,false,s.settings.intelligenceMode===1) : t.type!=='email'||!isDue(t,now)||restrictedRoutineEmail(s,t,now)))return null;
   const l=s.leads.find(l=>l.id===t.leadId),cid=call?call.contactId:t.contactId;
@@ -148,6 +148,17 @@ function resolveDraft(s:State,source:DraftSource,now:Date){
   return {l,c,method,call,emailTask,draft,evidence:choice.evidence};
 }
 export function buildOutlookDraft(s:State,source:DraftSource,now:Date){return resolveDraft(s,source,now)?.draft||null}
+
+// The call dock can display a generated task before its first real outcome creates it.
+export function callEmailPreview(state:State,task:Task,now:Date,friday?:FridayCall){
+  let view=state;
+  if(friday){
+    view=fridayView(state);
+    if(friday.reserve)view={...view,leads:view.leads.map(l=>l.id===task.leadId?{...l,leadPool:'active'}:l)};
+  }
+  const draft=resolveDraft(view,{taskId:task.id},now,task)?.draft;
+  return draft?.context==='call_preview' && draft.bcc && !draft.needsWording && outlookLink(draft) ? draft : null;
+}
 
 // For newly recorded conversations a user can prepare wording with their existing
 // AI account and keep it in the workspace for subsequent calls to this contact.
