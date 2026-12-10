@@ -1,3 +1,5 @@
+import {NoAnswerEmailButton} from './OutlookDraft';
+import type {OutlookDraft} from '../lib/outlookDraft';
 import {useEffect, useMemo, useState, type ReactNode} from 'react';
 import type {State} from '../types';
 import {core} from '../lib/core';
@@ -9,7 +11,7 @@ import {researchBrief} from '../lib/researchBrief';
 import {CompanyDescription} from './CompanyDescription';
 import {Icon} from './UI';
 
-type Props={missedOffer?:ReactNode;state:State;sync?:ReactNode;onExit:()=>void;onCopy:(c:FridayCall)=>void;onLog:(c:FridayCall,action:string)=>void};
+type Props={missedOffer?:ReactNode;state:State;sync?:ReactNode;onExit:()=>void;onCopy:(c:FridayCall)=>void;onLog:(c:FridayCall,action:string,emailPreview?:OutlookDraft)=>void};
 export function FridayMode({missedOffer,state,sync,onExit,onCopy,onLog}:Props) {
   const [now,setNow]=useState(()=>new Date()), [smallOnly,setSmallOnly]=useState(false);
   const [skipped,setSkipped]=useState<string[]>([]);
@@ -71,7 +73,7 @@ export function FridayMode({missedOffer,state,sync,onExit,onCopy,onLog}:Props) {
         <div className="focus-primary-action"><strong>{current.phone}</strong><button className="btn primary" onClick={()=>onCopy(current)}><Icon name="copy"/>Copy number <kbd>C</kbd></button></div>
         <p className="friday-question">{researchBrief(state,current.lead).question}</p>
         {current.reserve && <p className="hint">Logging this call activates the company from Reserve.</p>}
-        <div className="button-row"><button className="btn secondary" onClick={()=>onLog(current,'no_answer')}>No answer <kbd>N</kbd></button><button className="btn secondary" onClick={()=>onLog(current,'connected')}>Log outcome <kbd>G</kbd></button><button className="btn quiet" onClick={skip}>Skip <kbd>S</kbd></button></div>
+        <div className="button-row"><button className="btn secondary" onClick={()=>onLog(current,'no_answer')}>No answer <kbd>N</kbd></button><NoAnswerEmailButton state={state} task={current.task} now={now} friday={current} onClick={draft=>onLog(current,'no_answer_email',draft)}/><button className="btn secondary" onClick={()=>onLog(current,'connected')}>Log outcome <kbd>G</kbd></button><button className="btn quiet" onClick={skip}>Skip <kbd>S</kbd></button></div>
       </article> : <article className="focus-card friday-card"><h2>{skippedCount?'You’ve reached the end of this pass':'No eligible Friday calls right now'}</h2>
         {smallOnly && rows.some(r=>!r.small) && <button className="btn primary" onClick={()=>setSmallOnly(false)}>Include other unanswered numbers</button>}
         {skippedCount>0 && <button className="btn secondary" onClick={()=>setSkipped([])}>Show {skippedCount} skipped {skippedCount===1?'number':'numbers'} again</button>}

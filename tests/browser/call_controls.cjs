@@ -5,7 +5,7 @@ module.exports=async function({a,saved,state,restore,nav,core,artifacts}){
  const dock=()=>a.getByRole('region',{name:'Call outcomes',exact:true});
  async function visibleControls(){
   const viewport=a.viewportSize(),bar=await dock().boundingBox();assert.ok(bar.y>=0&&bar.y+bar.height<=viewport.height,'Outcome bar is outside viewport');
-  const buttons=dock().getByRole('button');assert.equal(await buttons.count(),7,'Copy and each outcome are rendered once');assert.equal(await dock().locator('.focus-call-buttons button').count(),6);assert.equal(await a.getByRole('button',{name:'Copy number',exact:true}).count(),1);
+  const buttons=dock().getByRole('button');assert.equal(await buttons.count(),8,'Copy and each outcome are rendered once');assert.equal(await dock().locator('.focus-call-buttons button').count(),7);assert.equal(await a.getByRole('button',{name:'Copy number',exact:true}).count(),1);
   for(const button of await buttons.all()){const box=await button.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=viewport.width+1&&box.y>=0&&box.y+box.height<=viewport.height,'Outcome button is outside viewport');assert.equal(await button.evaluate(el=>el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight),true,'Outcome label is clipped');assert.equal(await button.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===el}),true,'Outcome is covered by another element');}
   assert.equal(await a.getByRole('button',{name:/^No answer/}).count(),1);assert.ok(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow');
  }
