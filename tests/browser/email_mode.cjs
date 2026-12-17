@@ -10,7 +10,7 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
    core.createLead(s,{company:'Fictional Importer',contact:'Robin Test',title:'CFO',email:'robin@fictional.example',mobile:'07700900321',crmClearance:'cleared',crmCheckedAt:core.today()});
    s.tasks=[];localStorage.setItem(core.KEY,JSON.stringify(s));
   });await page.reload();
-  await page.keyboard.press('m');await page.getByRole('button',{name:'Email Mode',exact:true}).click();
+  await page.getByRole('button',{name:'Show navigation',exact:true}).click();await page.getByRole('button',{name:'Email Mode',exact:true}).click();
   await page.locator('input[type=file]').setInputFiles({name:'pack.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({version:1,rows:[{rank:1,company:'Fictional Importer',fact:'Imports from Italy',source:'Fictional evidence',subject:'Italian suppliers',body:'I saw you import from Italy. Would you be open to a chat in January?'}]}))});
   const link=page.getByRole('link',{name:'Open in Outlook'});await link.waitFor();const href=new URL(await link.getAttribute('href'));assert.equal(href.searchParams.get('bcc'),'archive@fictional.example');assert.match(href.searchParams.get('body'),/Italy/);
   await link.evaluate(el=>el.addEventListener('click',e=>e.preventDefault(),{once:true}));await link.click();
@@ -20,7 +20,7 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
   await page.getByRole('checkbox',{name:/I checked Outlook/}).check();await confirm.click();
   assert.equal((await read()).activities.filter(a=>a.emailRecipient).length,1);
   await page.getByRole('button',{name:'Sent (1)',exact:true}).click();assert.equal(await page.getByRole('link',{name:'Open in Outlook'}).count(),0);
-  await page.reload();await page.keyboard.press('m');await page.getByRole('button',{name:'Email Mode',exact:true}).click();await page.getByRole('button',{name:'Sent (1)',exact:true}).waitFor();
+  await page.reload();await page.getByRole('button',{name:'Show navigation',exact:true}).click();await page.getByRole('button',{name:'Email Mode',exact:true}).click();await page.getByRole('button',{name:'Sent (1)',exact:true}).waitFor();
   console.log('PASS: Email Mode browser import, exact Outlook link, no send on open, explicit confirmation, persisted progress and duplicate prevention.');
  }finally{await browser.close();await vite.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

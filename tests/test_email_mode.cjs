@@ -25,6 +25,15 @@ try{
  for(const change of [x=>x.l.crmClearance='hold',x=>x.l.contacts[0].optedOut=true,x=>x.l.leadPool='reserve',x=>x.l.stage='Meeting Booked',x=>x.l.crmCheckedAt='2000-01-01',x=>core.scheduleCallback(x.s,x.l,core.businessAdd(today,5),'12:00','Buyer promise',x.l.contacts[0].id)]){
   const f=fixture();change(f);assert.notEqual(m.emailModeQueue(f.s,now)[0].status,'ready');
  }
+ const personal=fixture();personal.l.contacts[0].methods.find(m=>m.kind==='email').value='example@gmail.com';
+ assert.equal(m.emailModeQueue(personal.s,now)[0].status,'missing');
+ const held=fixture(),heldPack=JSON.parse(pack);Object.assign(heldPack.rows[0],{hold:true,holdReason:'Confirm entity first.'});m.importEmailModePack(held.s,JSON.stringify(heldPack));
+ assert.equal(m.emailModeQueue(held.s,now)[0].reason,'Confirm entity first.');
+ const decline=fixture();decline.s.activities.push({id:'brief',type:'Call',at:now.toISOString(),callOutcome:'answered_no_conversation',answerReason:'Declined to speak',leadId:decline.l.id,contactId:decline.l.contacts[0].id});
+ assert.equal(m.emailModeQueue(decline.s,now)[0].status,'held');
+ const due=fixture(),alt=core.addContact(due.s,due.l,{name:'Alex Test',title:'CFO',email:'alex@fictional.example'});
+ core.addTask(due.s,due.l,'email','Due email',today,{contactId:due.l.contacts[0].id,origin:'followup'});
+ assert.equal(m.emailModeQueue(due.s,now)[0].draft.to,'jamie@fictional.example');
  const r=fixture();q=m.emailModeQueue(r.s,now);m.openEmailModeDraft(r.s,'Fictional Pumps',q[0].draft,now);m.resetEmailModeDraft(r.s,'Fictional Pumps');assert.equal(m.emailModeQueue(r.s,now)[0].status,'ready');
  const dup=fixture();dup.s.activities.push({id:'fake',leadId:dup.l.id,at:now.toISOString(),type:'Task',outcome:'Email sent',notes:'',xp:0,emailRecipient:'jamie@fictional.example'});assert.equal(m.emailModeQueue(dup.s,now)[0].status,'held');
  assert.throws(()=>m.parseEmailModePack(JSON.stringify({version:1,rows:[...JSON.parse(pack).rows,...JSON.parse(pack).rows]})));
