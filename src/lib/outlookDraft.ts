@@ -1,3 +1,4 @@
+import {protectedEmailOpen} from './emailModeGuard';
 import type {Activity, Contact, Lead, State, Task} from '../types';
 import {core} from './core';
 import {conversationIndex, type CallContext} from './conversationHistory';
@@ -118,6 +119,7 @@ function resolveDraft(s:State,source:DraftSource,now:Date,preview?:Task){
   const route=channel(s,l,'email',cid,callSource?undefined:t.methodId);
   if(!route||!singleAddress(route.method.value))return null;
   const {contact:c,method}=route, to=method.value;
+  if(protectedEmailOpen(s,l.id,to))return null;
   const check=callSource?{...t,type:'email' as const,status:'pending',origin:'missed_call_email',contactId:cid,methodId:method.id,isCommitment:false}:t;
   const restrictions=call&&t.fridayCallDate===localDate(now)?fridayView(s):s;
   if(taskRestriction(restrictions,check,now,true,false))return null;

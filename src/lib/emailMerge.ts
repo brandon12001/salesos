@@ -1,3 +1,4 @@
+import {protectedEmailOpen} from './emailModeGuard';
 import type {Activity,State,Task} from '../types';
 import {core} from './core';
 import {classifyWork} from './workQueues';
@@ -28,7 +29,7 @@ export function routineEmailRows(s:State,now:Date,includeDuplicates=false){
   const l=s.leads.find(l=>l.id===t.leadId);if(!l||l.stage!=='Prospecting'||(l.readiness||1)>2||restrictedRoutineEmail(s,t,now))return [];
   try{assertPendingAction(s,t,now)}catch{return []}
   let category=classes.get(l.id);if(!category){category=classifyWork(s,l,now).category;classes.set(l.id,category)}if(!['standard','gold'].includes(category))return [];
-  const route=channel(s,l,'email',t.contactId,t.methodId);if(!route||!route.contact.name.trim())return [];
+  const route=channel(s,l,'email',t.contactId,t.methodId);if(!route||!route.contact.name.trim()||protectedEmailOpen(s,l.id,route.method.value))return [];
   const address=route.method.value.trim().toLowerCase();if(!includeDuplicates&&(seen.has(address)||sent.has(address)))return [];seen.add(address);
   const stamp=stable([t,l.company,l.sector,l.industryCategory,l.status,l.stage,l.readiness,l.crmClearance,l.crmCheckedAt,l.leadPool,category,route.contact,route.method]);
   return [{taskId:t.id,leadId:l.id,contactId:route.contact.id,methodId:route.method.id,email:route.method.value.trim(),name:route.contact.name,company:l.company,body:'',stamp,status:'pending' as const}];
