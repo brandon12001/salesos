@@ -23,5 +23,7 @@ const assert=require('node:assert/strict'),{chromium}=require('playwright');
   await page.getByRole('button',{name:'Sent (1)',exact:true}).click();assert.equal(await page.getByRole('link',{name:'Open in Outlook'}).count(),0);
   await page.reload();await page.getByRole('button',{name:'Show navigation',exact:true}).click();await page.getByRole('button',{name:'Email Mode',exact:true}).click();await page.getByRole('button',{name:'Sent (1)',exact:true}).waitFor();
   console.log('PASS: Email Mode browser import, exact Outlook link, no send on open, explicit confirmation, persisted progress and duplicate prevention.');
+  await require('./email_handoff.cjs')(await browser.newPage(),url);
+  console.log('PASS: next Outlook draft available during confirmation sync, offline guard and durable outbox.');
  }finally{await browser.close();await vite.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
