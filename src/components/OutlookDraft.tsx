@@ -18,7 +18,8 @@ type Props={
 };
 export function DraftOffer({state,source,current,copy,onSave,onDismiss,onConfirm}:Props){
   const id='callId' in source?source.callId:source.taskId;
-  const draft=useMemo(()=>buildOutlookDraft(state,source,new Date()),[state,id]);
+  const friday='taskId' in source ? source.friday : undefined;
+  const draft=useMemo(()=>buildOutlookDraft(state,source,new Date()),[state,id,friday]);
   return draft?<DraftCard key={draft.stamp} draft={draft} source={source} current={current} copy={copy} onSave={onSave} onDismiss={onDismiss} onConfirm={onConfirm}/>:null;
 }
 function DraftCard({draft,source,current,copy,onSave,onDismiss,onConfirm}:Omit<Props,'state'>&{draft:OutlookDraft}){

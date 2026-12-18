@@ -93,9 +93,12 @@ function supplemental(l:Lead,c:Contact,m:Method,day:string):Task {
 }
 const routineMessage = (t:Task) => ['email','linkedin_connect','linkedin_message'].includes(t.type)
   && ['sequence','followup'].includes(t.origin) && !t.dueTime && !protectedTask(t);
+// Only uninterrupted no-answer histories count. A small firm with a prior
+// pickup stays behind undialled small firms, however many misses it also has.
+const unansweredAttempts = (row:FridayCall) => row.pickupFree ? row.misses : 0;
 function ordered(a:FridayCall,b:FridayCall) {
-  return Number(b.pickupFree)-Number(a.pickupFree) || Number(!!b.small)-Number(!!a.small)
-    || (a.pickupFree ? b.misses-a.misses : 0) || a.last.localeCompare(b.last)
+  return unansweredAttempts(b)-unansweredAttempts(a) || Number(!!b.small)-Number(!!a.small)
+    || a.last.localeCompare(b.last)
     || Number(b.method.kind==='mobile')-Number(a.method.kind==='mobile')
     || Number(b.contact.roleStatus==='decision_maker')-Number(a.contact.roleStatus==='decision_maker')
     || a.lead.company.localeCompare(b.lead.company) || a.contact.id.localeCompare(b.contact.id) || a.method.id.localeCompare(b.method.id);
@@ -125,14 +128,15 @@ export function fridayCalls(s:State,now:Date) {
     const context=reserve?{...view,leads:[lead],tasks:[]}:view;
     if (leadRestriction(context,lead,now)) continue;
     const tasks=pending.get(l.id)||[];
-    if (tasks.some(t=>protectedTask(t) || (t.type!=='call' && !routineMessage(t)) || core.callbackSource(s,t))) continue;
+    if (tasks.some(t=>protectedTask(t) || ['opportunity','callback_retry'].includes(t.origin)
+        || (t.type!=='call' && !routineMessage(t)) || core.callbackSource(s,t))) continue;
     const reserveTask:Task|null=reserve?core.createSequenceStep(context,lead,0,day):null;
     if (reserve && reserveTask?.type!=='call') continue;
     const calls=reserveTask?[reserveTask]:tasks.filter(t=>t.type==='call');
     // Do not pull a future call or a deferred next step forward to fill this queue.
     if (!calls.length && tasks.length && !tasks.some(t=>isDue(t,now))) continue;
     for (const c of l.contacts) {
-      if (!c.name.trim() || !contactAllowed(context,lead,c)) continue;
+      if (!c.name.trim() || c.lastMeaningfulAt || !contactAllowed(context,lead,c)) continue;
       const lastPerson=people.get(keyFor(l,c));
       if (lastPerson && core.businessAdd(lastPerson,2)>day) continue;
       for (const m of c.methods) {
@@ -140,7 +144,8 @@ export function fridayCalls(s:State,now:Date) {
         const phone=core.phoneDial(m.value) as string, h=numbers.get(phone);
         if (h && core.businessAdd(h.last,2)>day) continue;
         const pickupFree=!!h?.misses && !h.other;
-        if (!small && !pickupFree) continue;
+        // One miss alone is too little history to put an ordinary lead in Friday Mode.
+        if (!small && (!pickupFree || h.misses<2)) continue;
         const existing=calls.find(t=>isDue(t,now) && (t.contactId || core.preferredContact(lead,'call')?.id)===c.id &&
           (t.methodId || core.anyPhone(c)?.id)===m.id);
         if (calls.length && !existing) continue;

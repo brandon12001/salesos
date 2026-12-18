@@ -53,7 +53,7 @@ export function conversationView(index:ConversationIndex,l:Lead,contactId?:strin
 
 // Display existing generic call tasks from recorded outcomes, not sequence stage.
 // Preserve stored titles/history, custom buyer objectives, repairs and promises.
-const genericCalls=new Set(['promised follow-up','first discovery call','follow-up call','second call - try a different time','final call in this sequence','retry contact - vary call time','try a different calling time','call the finance decision-maker']);
+const genericCalls=new Set(['friday call','promised follow-up','first discovery call','follow-up call','second call - try a different time','final call in this sequence','retry contact - vary call time','try a different calling time','call the finance decision-maker']);
 const recordedOutcomes:Record<string,string>={no_answer:'No answer',connected:'Meaningful conversation',positive_response:'Positive response — interested',callback:'Callback requested',meeting_booked:'Meeting booked',answered_no_conversation:'Answered — No Conversation',gatekeeper:'Gatekeeper',wrong_person:'Wrong person / not responsible',bad_number:'Bad or invalid number',left_company:'Contact left company',negative_nurture:'Negative nurture',disqualified:'Disqualified',closed_lost:'Closed lost',optout:'Take Me Off the List'};
 export function callTaskTitle(task:Task,view:ConversationView|undefined,preferred=task.title,recorded?:Activity):string{
  if(!['call','callback'].includes(task.type))return preferred;
