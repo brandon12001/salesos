@@ -5,10 +5,10 @@ import {conversationIndex, type CallContext} from './conversationHistory';
 import {checkedGreeting, emailMergeData} from './emailMerge';
 import {channel, taskRestriction} from './intelligence/eligibility';
 import {isDue, localDate, protectedTask} from './intelligence/evidence';
-import {fridayView, type FridayCall} from './fridayCalls';
+import {currentFridayCall, fridayView, type FridayCall} from './fridayCalls';
 import {restrictedRoutineEmail} from './kpiFirst';
 
-export type DraftSource = {callId:string} | {taskId:string};
+export type DraftSource = {callId:string} | {taskId:string; friday?:FridayCall};
 export type Wording = {subject:string; body:string};
 type ResearchSource = {url:string; title:string; fact?:string};
 type Research = {sources?:ResearchSource[]; researchNote?:string};
@@ -104,7 +104,21 @@ function previousSend(s:State,to:string,subject:string,now:Date){
     return recipient?.trim().toLowerCase()===address && (localDate(new Date(a.at))===today||a.emailSubject===subject);
   });
 }
+function callDraftView(state:State,call:FridayCall){
+  const view=fridayView(state);
+  if(call.reserve)view.leads=state.leads.map(l=>l.id===call.lead.id?{...l,leadPool:'active'}:l);
+  return view;
+}
+
 function resolveDraft(s:State,source:DraftSource,now:Date,preview?:Task){
+  // A Friday call can be a preview with no stored task yet. Resolve the live
+  // route again before allowing the normal Focus draft to open or save.
+  if('taskId' in source && source.friday){
+    let call:FridayCall;
+    try {call=currentFridayCall(s,source.friday,now)} catch {return null}
+    if(call.task.id!==source.taskId)return null;
+    return resolveDraft(callDraftView(s,call),{taskId:source.taskId},now,call.task);
+  }
   let call:Activity|undefined;
   if('callId' in source){
     call=s.activities.find(a=>a.id===source.callId&&a.type==='Call');
@@ -153,11 +167,7 @@ export function buildOutlookDraft(s:State,source:DraftSource,now:Date){return re
 
 // The call dock can display a generated task before its first real outcome creates it.
 export function callEmailPreview(state:State,task:Task,now:Date,friday?:FridayCall){
-  let view=state;
-  if(friday){
-    view=fridayView(state);
-    if(friday.reserve)view={...view,leads:view.leads.map(l=>l.id===task.leadId?{...l,leadPool:'active'}:l)};
-  }
+  const view=friday ? callDraftView(state,friday) : state;
   const draft=resolveDraft(view,{taskId:task.id},now,task)?.draft;
   return draft?.context==='call_preview' && draft.bcc && !draft.needsWording && outlookLink(draft) ? draft : null;
 }
