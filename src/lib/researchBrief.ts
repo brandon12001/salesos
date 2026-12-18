@@ -46,10 +46,14 @@ export function researchBrief(state: State, lead: Lead) {
   const fallback = currencies ? 'The research mentions ' + currencies + '. Check which currencies the team exchanges.'
     : countries ? 'The research mentions ' + countries + '. The currency used for payments still needs checking.'
     : 'Check whether this business makes or receives payments in another currency.';
-  const takeaway = prep && !rawClue.trim() ? noClue : shortNote(rawClue, 220) || evidence || fallback;
+  // Only surface a complete clue or supporting fact next to the question.
+  // Keep generic prompts and the longer original scoring notes in the review.
+  const callContext = shortNote(rawClue, 220) || evidence;
+  const takeaway = prep && !rawClue.trim() ? noClue : callContext || fallback;
   const question = shortNote(prep?.question || lead.callObjective, 180) || discoveryQuestion;
   const scale = annualFx(state, lead);
   return {
+    callContext,
     takeaway,
     evidence: evidence && evidence !== takeaway ? evidence : '',
     annualFx: scale.detail,

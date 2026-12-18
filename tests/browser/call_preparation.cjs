@@ -44,10 +44,12 @@ module.exports=async function({a,b,other,saved,state,restore,nav,core,artifacts,
  await signals.getByText('Unknown',{exact:true}).waitFor();
  await a.getByText('What happens to your forward if a payment arrives late?',{exact:true}).waitFor();
  const card=a.locator('.focus-card'), prior=await state(a);
- assert.ok(!(await card.innerText()).includes('The group protected the sterling value'));
+ await card.getByText('Its games are sold through digital stores.',{exact:true}).waitFor();
+ await card.locator('.focus-purpose').getByText('The group protected the sterling value of dollar sales.',{exact:true}).waitFor();
+ assert.equal(await card.locator('.research-review').evaluate(el=>el.open),false);
  await card.locator('.research-review > summary').click();
  await card.getByRole('link',{name:'Source · '+hedge.date}).waitFor();
  assert.ok((await card.innerText()).includes(hedge.evidence));
  assert.deepEqual(await state(a),prior);
- console.log('PASS: three first-screen signals and one question, one-click scoped proof, no annual amount inferred from a balance and no workspace writes');
+ console.log('PASS: visible description, cold call context, signals and question, one-click scoped proof, no annual amount inferred from a balance and no workspace writes');
 };

@@ -19,7 +19,7 @@ try{
  const assessment={classification:'likely',basis:'cross_border_operations',attested:true,evidence:clue,source:'Fictional accounts',sourceDate:core.today(),reason:'Documented dollar hedging',annualFxGBP:''};
  example.s.meta.commercialSuitability={version:1,records:{[studio.id]:assessment},events:[]};
  const snapshot=clone(example.s),brief=researchBrief(example.s,studio);
- assert.equal(brief.takeaway,clue);assert.equal(brief.evidence,fact);assert.equal(brief.question,ask);
+ assert.equal(brief.takeaway,clue);assert.equal(brief.callContext,clue);assert.equal(brief.evidence,fact);assert.equal(brief.question,ask);
  assert.match(brief.annualFx,/likely.*needs confirming/);assert.doesNotMatch(brief.annualFx,/4\.2/);
  assert.deepEqual(clone(example.s),snapshot);
  assessment.classification='confirmed';assert.match(researchBrief(example.s,studio).annualFx,/no confirmed annual amount/);
@@ -28,6 +28,9 @@ try{
  old.l.internationalActivityEvidence='';old.l.currenciesConfirmed='';old.l.countriesMentioned='Canada';
  assert.match(researchBrief(old.s,old.l).takeaway,/mentions Canada.*payment/);
  assert.doesNotMatch(researchBrief(old.s,old.l).takeaway,/CAD|Canadian dollars|overseas markets/i);
+ assert.equal(researchBrief(old.s,old.l).callContext,'','Never cut a qualifier off a long statement or repeat the country as an FX claim');
+ old.l.internationalActivityEvidence=fact;
+ assert.equal(researchBrief(old.s,old.l).callContext,fact);
  console.log('PASS: concise company evidence, cash balanced against a separate annual assessment, and no inferred FX from overseas sales');
  const reviewed=fixture(), buyer=reviewed.l;
  const hedgeRow=row(buyer.company,buyer.companyNumber,buyer.companyDomain,'The group reported currency forwards.');
