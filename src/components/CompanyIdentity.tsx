@@ -8,7 +8,6 @@ import {countrySections,findingLines,recordedCountries} from '../lib/countryEvid
 import {websiteUrl} from '../lib/companyResearch';
 import {CountryResearchList} from './CountryResearchList';
 import {CompanyDescription} from './CompanyDescription';
-import {companyDescriptionParts} from '../lib/companyDescription';
 import {CallSignals, HedgeExplanation} from './CallSignals';
 
 function CountryEvidence({findings,sources}:{findings:string[];sources:string}){
@@ -77,13 +76,11 @@ export function CompanyIdentity({state,lead,onSave,showQuestion=true,compact=tru
  const prep=callPreparation(state,lead);
  const research=countrySections(lead.internationalActivityEvidence||'');
  const countries=recordedCountries(lead.countriesMentioned);
- const {details}=companyDescriptionParts(lead.businessDescription,lead.standardisedIndustry);
  const [editing,setEditing]=useState(false),[draft,setDraft]=useState(lead.businessDescription||''),[error,setError]=useState('');
  const [expected,setExpected]=useState('');
  const start=()=>{setDraft(lead.businessDescription||'');setExpected(descriptionStamp(lead));setError('');setEditing(true)};
  const save=()=>{const result=onSave(lead.id,draft,expected);if(result){setError(result);return}setEditing(false);setError('')};
  const background = <>
-  {compact && details && <p className="company-identity-detail">{details}</p>}
   <div className="company-identity-chips">
    <span><strong>Industry:</strong> {industryLabel(state,industryForLead(state,lead))}</span>
    {lead.standardisedIndustry&&<span><strong>Research category:</strong> {lead.standardisedIndustry}</span>}
@@ -100,9 +97,9 @@ export function CompanyIdentity({state,lead,onSave,showQuestion=true,compact=tru
   <div className="company-identity-intro">
   <div className="section-between company-identity-title"><span className="micro-label">WHAT THIS COMPANY DOES</span><button type="button" className="btn quiet small" onClick={start} disabled={editing}>Edit description</button></div>
   {editing?<div className="company-identity-editor"><label className="field">Plain-English company description<textarea rows={3} maxLength={500} value={draft} onChange={e=>setDraft(e.target.value)} placeholder={'Technology recruitment agency\nPlaces contract engineers across Europe.'}/></label><p className="hint">Put the company type on the first line. Add products, customers and markets on the next line.</p>{error&&<p className="form-error" role="alert">{error}</p>}<div className="button-row"><button className="btn primary small" onClick={save} disabled={draft.trim().length<8}>Save description</button><button className="btn quiet small" onClick={()=>{setEditing(false);setError('')}}>Cancel</button></div></div>:
-  <CompanyDescription lead={lead} headlineOnly={compact}/>}
+  <CompanyDescription lead={lead} compact={compact}/>}
   </div>
-  {compact ? <CallSignals brief={brief}/> : background}
+  {compact ? <CallSignals brief={brief} countries={countries}/> : background}
   {!compact && (prep || lead.researchRationale || research.context || lead.currenciesConfirmed) &&
    <p className="company-identity-fx"><strong>FX takeaway</strong> {brief.takeaway}</p>}
   {showQuestion && (prep || lead.callObjective) &&

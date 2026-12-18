@@ -114,6 +114,10 @@
 .call-signals .signal-negative { color: #ffaaaa; }
 .call-signals .signal-partial { color: #f5d18e; }
 .call-signals .signal-unknown { color: #c2cedd; }
+.call-countries { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.call-countries summary { cursor: pointer; }
+.call-countries summary span { color: #a9d9fd; white-space: nowrap; }
+.call-countries details[open] summary span { display: none; }
 .research-review .company-identity-chips { margin: 8px 0; }
 .research-brief-facts .company-identity-fx { margin: 0; }
 @media (max-width: 480px) { .research-brief-facts div { grid-template-columns: 1fr; gap: 1px; } }
@@ -231,7 +235,7 @@
 .focus-card .company-identity { margin: 8px 0 10px; padding: 10px 13px; }
 .focus-card .company-identity-description { font-size: 16px; margin: 5px 0 7px; }
 .focus-card .company-identity-fx { margin: 6px 0; }
-.focus-card .focus-purpose { padding: 11px 13px; gap: 8px 20px; margin-bottom: 12px; }
+.focus-card .focus-purpose { padding: 11px 13px; gap: 8px 20px; margin-bottom: 12px; overflow-wrap: anywhere; }
 .focus-card .focus-purpose .micro-label { margin-bottom: 4px; }
 @media(min-width:701px) {
  .focus-card .company-identity-intro { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 12px; align-items: start; }

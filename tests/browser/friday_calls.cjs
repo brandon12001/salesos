@@ -31,13 +31,26 @@ async function exercise(browser) {
         }
         return l;
       }
-      add('Fictional Small Metals',301,true,2);
+      const small=add('Fictional Small Metals',301,true,2);
+      small.countriesMentioned='Italy; Spain; France; Germany; Poland; Netherlands';
+      small.businessDescription='Makes metal fasteners for factories in the UK and ships spare parts to Europe.';
+      small.internationalActivityEvidence='A distributor in Italy supplies their steel. Invoice currency is unknown.';
       const other=add('Fictional Other Traders',302,false,3);
+      other.countriesMentioned='United States; Canada';
+      other.businessDescription='Equipment importer\nSells Canadian workshop tools to UK retailers.';
+      other.currenciesConfirmed='CAD; GBP';
+      s.meta.callPreparation={version:1,companies:{[other.id]:{
+        fxClue:'It pays Canadian suppliers in dollars and sells in sterling.',
+        question:'How do you set your prices when the Canadian dollar moves?',
+        hypothesis:'',internationalEvidence:'',sources:'Fictional test report',sourceDate:before
+      }}};
       // A due email provides a supplemental Friday call without a saved call task.
       const email=s.tasks.find(t=>t.leadId===other.id && t.status==='pending');
       email.type='email';
       email.methodId=other.contacts[0].methods.find(m=>m.kind==='email').id;
-      add('Fictional New Parts',303,true,0);
+      const sparse=add('Fictional New Parts',303,true,0);
+      sparse.businessDescription='';
+      sparse.sector='Industrial parts';
       add('Fictional Ordinary First Call',305,false,0);
       add('Fictional Single Miss',306,false,1);
       const hold=add('Fictional Promised',304,true,4);c.scheduleCallback(s,hold,day,'09:00','Fictional due promise');
@@ -60,6 +73,15 @@ async function exercise(browser) {
     await card.getByRole('region',{name:'Previous call context'}).waitFor();
     await card.getByRole('region',{name:'Company business summary'}).waitFor();
     await card.getByText('Hedging evidence',{exact:true}).first().waitFor();
+    const countries=card.locator('.call-countries');
+    const purpose=card.locator('.focus-purpose');
+    await card.getByText('Equipment importer',{exact:true}).waitFor();
+    await card.getByText('Sells Canadian workshop tools to UK retailers.',{exact:true}).waitFor();
+    await purpose.getByText('WHY THIS MATTERS',{exact:true}).waitFor();
+    await purpose.getByText('It pays Canadian suppliers in dollars and sells in sterling.',{exact:true}).waitFor();
+    await purpose.getByText('How do you set your prices when the Canadian dollar moves?',{exact:true}).waitFor();
+    await countries.getByText('United States · Canada',{exact:true}).waitFor();
+    assert.equal(await card.locator('.research-review').evaluate(el=>el.open),false);
     await card.getByText('ASK ON THE CALL',{exact:true}).waitFor();
     await card.getByText('Research in brief',{exact:true}).click();
     await card.getByText('FX takeaway',{exact:true}).waitFor();
@@ -74,9 +96,14 @@ async function exercise(browser) {
     assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'+447700900302');
     await mode.getByRole('button',{name:'Next task'}).click();
     await company('Fictional Small Metals');
+    await card.getByText('Makes metal fasteners for factories in the UK and ships spare parts to Europe.',{exact:true}).waitFor();
+    await purpose.getByText('A distributor in Italy supplies their steel. Invoice currency is unknown.',{exact:true}).waitFor();
+    await countries.getByText('+2 more',{exact:true}).click();
+    assert.match(await countries.innerText(),/Poland · Netherlands/);
     assert.equal(await recipient(preview),'test301@fictional.example');
     await mode.getByRole('button',{name:'Previous task'}).click();
     await company('Fictional Other Traders');
+    await countries.getByText('United States · Canada',{exact:true}).waitFor();
     await mode.getByLabel('Small businesses only').check();
     await mode.getByText('2 numbers ready',{exact:true}).waitFor();
     await company('Fictional Small Metals');
@@ -85,8 +112,13 @@ async function exercise(browser) {
     assert.deepEqual(await document(),before);
     for(const viewport of [{width:1366,height:768},{width:320,height:720}]){
       await page.setViewportSize(viewport);
+      await page.evaluate(()=>window.scrollTo(0,0));
       assert.ok(await page.evaluate(()=>window.innerWidth>=window.document.documentElement.scrollWidth));
       assert.ok(await dock.evaluate(el=>el.getBoundingClientRect().bottom<=window.innerHeight && getComputedStyle(el.parentElement).position==='fixed'));
+      if(viewport.width===1366){
+        const info=await purpose.boundingBox(),bar=await dock.boundingBox();
+        assert.ok(info.y>=0 && info.y+info.height<=bar.y,'Call question and context must fit above the controls');
+      }
     }
     await page.evaluate(()=>{
       window.handoffs=[];
@@ -111,6 +143,10 @@ async function exercise(browser) {
     await page.reload();await company('Fictional Small Metals');
     const preSkip=await document();
     await page.keyboard.press('s');await company('Fictional New Parts');
+    await card.getByText('Industry · Industrial parts',{exact:true}).waitFor();
+    await card.getByText('No company description added yet.',{exact:true}).waitFor();
+    assert.equal(await purpose.getByText('WHY THIS MATTERS',{exact:true}).count(),0);
+    await countries.getByText('None recorded',{exact:true}).waitFor();
     assert.deepEqual(await document(),preSkip);
     await page.keyboard.press('g');const dialog=page.getByRole('dialog');await dialog.locator('select').first().selectOption('callback');
     await dialog.getByLabel('Callback date',{exact:true}).fill('2026-12-07');await dialog.getByRole('button',{name:/Save & Next/}).click();

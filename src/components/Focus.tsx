@@ -118,7 +118,11 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
  const shown=friday||review?null:decision?.recommendations.find(r=>r.task.id===t?.id)||null;
  const coldResearch = l && t && brief && !review && !purpose && !repair && conversation?.summary.kind!=='spoken'
   && isColdProspectingCall(state,l,t) && (!enabled || !shown || shown.rule==='establish-relevance') ? brief : null;
- const reason = purpose?.rule==='callback-retry' ? purpose.reason : repair?.reason || (enabled && shown ? shown.reasons[0] : purpose?.reason)
+ const previousCall = l && conversation && <PreviousCallContext view={conversation} lead={l} onHistory={()=>onHistory(l)}/>;
+ // An empty attempt log shouldn't push the description and question behind the dial controls.
+ const historyBelow = coldResearch && !conversation?.lastConversation && !conversation?.lastCall?.notes.trim() && !conversation?.lastCall?.followUpNotes.trim();
+ const reason = coldResearch ? coldResearch.callContext
+  : purpose?.rule==='callback-retry' ? purpose.reason : repair?.reason || (enabled && shown ? shown.reasons[0] : purpose?.reason)
   || (t?.origin==='sequence' && l?.researchRationale) || t?.description || l?.barrier || 'This task supports the next commercial step.';
  const objective = coldResearch ? coldResearch.question
   : purpose?.rule==='callback-retry' ? purpose.objective : repair?.objective || (enabled && shown ? shown.task.objective : purpose?.objective)
@@ -234,10 +238,15 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
     {fridayCall?.reserve&&<p className="best-lead-reason">Logging this call activates the company from Reserve.</p>}
     {best&&bestFit&&!review&&<p className="best-lead-reason">{BEST_LEAD_REASONS[bestFit]}{l?.opportunityScore!=null?' · Research score '+l.opportunityScore+'/100':''}</p>}
     {outsidePromise&&<p className="commitment-outside">Protected commitment outside today's focus</p>}
-    {l&&conversation&&<PreviousCallContext view={conversation} lead={l} onHistory={()=>onHistory(l)}/>}
+    {!historyBelow && previousCall}
     {l&&<CompanyIdentity showQuestion={false} compact={!!coldResearch || (review && t.type==='call')} progress={coldResearch ? success : undefined} brief={brief} key={'identity:'+l.id} state={state} lead={l} onSave={onSaveDescription}/>}
 
-    {!review&&<section className="focus-purpose">{!coldResearch&&<div><span className="micro-label">WHY THIS MATTERS</span><p>{reason}</p></div>}<div><span className="micro-label">{coldResearch?'ASK ON THE CALL':'YOUR OBJECTIVE'}</span><p>{objective}</p></div>{!coldResearch&&success&&<div><span className="micro-label">WHAT COUNTS AS PROGRESS</span><p>{success}</p></div>}</section>}
+    {!review&&<section className="focus-purpose">
+     {reason && (!coldResearch || (reason !== objective && reason !== l?.businessDescription?.trim())) && <div><span className="micro-label">WHY THIS MATTERS</span><p>{reason}</p></div>}
+     <div><span className="micro-label">{coldResearch?'ASK ON THE CALL':'YOUR OBJECTIVE'}</span><p>{objective}</p></div>
+     {!coldResearch&&success&&<div><span className="micro-label">WHAT COUNTS AS PROGRESS</span><p>{success}</p></div>}
+    </section>}
+    {historyBelow && previousCall}
 
     {!review&&sector?.question&&l&&t.type==='call'&&!isProtectedIndustryTask(t)&&!purpose&&!repair&&l.stage==='Prospecting'&&(l.readiness||1)<=2&&conversation?.summary.kind!=='spoken'&&
      <details className="industry-pitch"><summary>{sector.label} · pitch question</summary><p>{sector.question}</p></details>}
