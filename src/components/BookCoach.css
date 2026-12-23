@@ -1,0 +1,14 @@
+.book-coach {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;
+ background:#111d30;border:1px solid #30445f;border-radius:12px;padding:14px;
+ color:#e7f0fa;overflow-wrap:anywhere;font-size:14px;line-height:1.4;
+}
+.book-coach .bc-label {color:#a0ebd4;font-size:12px;font-weight:700}
+.book-coach .bc-warning {color:#ffca91;font-size:13px}
+.book-coach .bc-question {color:#f1f6fc;font-size:15px}
+.book-coach p {margin:0;color:#d4e3f3}
+.book-coach small {color:#b3c9e2;font-size:12px}
+.book-coach summary {cursor:pointer;color:#add7ff;font-size:13px}
+.book-coach .bc-note {white-space:pre-wrap;font-size:13px;max-height:12em;overflow:auto;margin:6px 0}
+.book-coach .bc-copy {display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:3px}
+.book-coach .bc-copy textarea {width:100%;font-size:13px}

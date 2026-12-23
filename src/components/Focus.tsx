@@ -1,3 +1,5 @@
+import {BookCoach} from './BookCoach';
+import {coreBook,coreOrder} from '../lib/coreBook';
 import {NoAnswerEmailButton} from './OutlookDraft';
 import type {OutlookDraft} from '../lib/outlookDraft';
 import {emailMergePlan,collapseEmailTasks,collapseEmailRecommendations} from '../lib/emailMerge';
@@ -39,8 +41,8 @@ import type {SaveWebsite} from '../lib/companyResearch';
 import type {ExecutionFeedback} from '../lib/executionFeedback';
 import type {SyncStatus} from '../lib/autosave';
 export type OpenTask=(task:Task,action?:string,recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall)=>void;
-type Props={fridayOptions?:FridayOptions;missedOffer?:ReactNode;taskDraft?:(task:Task,friday?:FridayCall)=>ReactNode;onActivateBestReserve:(preview:BestReserveCall,startCall?:boolean)=>void;onWorkQueue:(q:QueueSelection)=>void;onQueueReview:(l:Lead)=>void;onSaveDescription:(id:string,value:string,expected:string)=>string|void;onSaveWebsite:SaveWebsite;feedback:ExecutionFeedback|null;syncStatus:SyncStatus|'local';feedbackStatus:SyncStatus|'local';onSalesforceQuickAdd:(lead:Lead,contact:Contact)=>void;onSalesforceQueue:(lead:Lead,contact:Contact)=>void;syncIndicator?:ReactNode;state:State;onAction:OpenTask;onToggleMenu:()=>void;onTab:(tab:string,reviewId?:string)=>void;copy:(s:string)=>void;onFX:(l:Lead)=>void;onEvidence:(l:Lead)=>void;onFeedback:(r:Recommendation,reason:FeedbackReason)=>boolean;onStartSession:(duration:30|45|60)=>void;onEndSession:()=>void;onColdCallMode:(enabled:boolean)=>void;onRefillCalls:()=>void;onImportCallLog:(rows:PhoneCallRow[],selections:ImportSelection)=>string|void;onIndustryChange:(enabled:boolean,category:string)=>void;onIndustryReserve:()=>void;trail:FocusTrail;onRecommendedViewed:(t:Task)=>void;onPrevious:()=>void;onNext:(candidate?:Task|null)=>void;onReturnRecommended:()=>void;onRecent:(index:number)=>void;onViewTask:(task:Task)=>void;onSaveActivity:(id:string,patch:ActivityFields,expected:string)=>string|void;onTaskNote:(t:Task,notes:string)=>string|void;onReadiness:(l:Lead)=>void;onHistory:(l:Lead)=>void;onPostAction:(kind:PostAction,l:Lead,c:Contact|null,a?:Activity)=>void;draftScope?:string};
-export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDescription,onSaveWebsite,feedback,feedbackStatus,syncStatus,onSalesforceQuickAdd,onSalesforceQueue,syncIndicator,state,onAction:performAction,onToggleMenu,onTab,copy,onFX,onEvidence,onFeedback,onStartSession,onEndSession,onColdCallMode,onRefillCalls,onImportCallLog,onIndustryChange,onIndustryReserve,trail,onRecommendedViewed,onPrevious,onNext,onReturnRecommended,onRecent,onViewTask,onSaveActivity,onTaskNote,onReadiness,onHistory,onPostAction,draftScope}:Props){
+type Props={coreSession:boolean;stopCore:()=>void;fridayOptions?:FridayOptions;missedOffer?:ReactNode;taskDraft?:(task:Task,friday?:FridayCall)=>ReactNode;onActivateBestReserve:(preview:BestReserveCall,startCall?:boolean)=>void;onWorkQueue:(q:QueueSelection)=>void;onQueueReview:(l:Lead)=>void;onSaveDescription:(id:string,value:string,expected:string)=>string|void;onSaveWebsite:SaveWebsite;feedback:ExecutionFeedback|null;syncStatus:SyncStatus|'local';feedbackStatus:SyncStatus|'local';onSalesforceQuickAdd:(lead:Lead,contact:Contact)=>void;onSalesforceQueue:(lead:Lead,contact:Contact)=>void;syncIndicator?:ReactNode;state:State;onAction:OpenTask;onToggleMenu:()=>void;onTab:(tab:string,reviewId?:string)=>void;copy:(s:string)=>void;onFX:(l:Lead)=>void;onEvidence:(l:Lead)=>void;onFeedback:(r:Recommendation,reason:FeedbackReason)=>boolean;onStartSession:(duration:30|45|60)=>void;onEndSession:()=>void;onColdCallMode:(enabled:boolean)=>void;onRefillCalls:()=>void;onImportCallLog:(rows:PhoneCallRow[],selections:ImportSelection)=>string|void;onIndustryChange:(enabled:boolean,category:string)=>void;onIndustryReserve:()=>void;trail:FocusTrail;onRecommendedViewed:(t:Task)=>void;onPrevious:()=>void;onNext:(candidate?:Task|null)=>void;onReturnRecommended:()=>void;onRecent:(index:number)=>void;onViewTask:(task:Task)=>void;onSaveActivity:(id:string,patch:ActivityFields,expected:string)=>string|void;onTaskNote:(t:Task,notes:string)=>string|void;onReadiness:(l:Lead)=>void;onHistory:(l:Lead)=>void;onPostAction:(kind:PostAction,l:Lead,c:Contact|null,a?:Activity)=>void;draftScope?:string};
+export function Focus({coreSession,stopCore,fridayOptions,missedOffer,taskDraft,onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDescription,onSaveWebsite,feedback,feedbackStatus,syncStatus,onSalesforceQuickAdd,onSalesforceQueue,syncIndicator,state,onAction:performAction,onToggleMenu,onTab,copy,onFX,onEvidence,onFeedback,onStartSession,onEndSession,onColdCallMode,onRefillCalls,onImportCallLog,onIndustryChange,onIndustryReserve,trail,onRecommendedViewed,onPrevious,onNext,onReturnRecommended,onRecent,onViewTask,onSaveActivity,onTaskNote,onReadiness,onHistory,onPostAction,draftScope}:Props){
  const initialFeedback=useRef(feedback?.id);
  const execution=useRef<HTMLDivElement>(null),bottom=useRef<HTMLDivElement>(null);
  useLayoutEffect(()=>{
@@ -78,17 +80,26 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
  },[inFridayMode]);
  const classes=useMemo(()=>queueClassifications(state,now),[state,now]),workQueue=selectedQueue(state);
  const reviews=useMemo(()=>recoveryReviews(state,now,classes),[state,now,classes]);
- const best=!friday&&workQueue==='best',scoped=!friday&&(industry.enabled||best);
+ const book=useMemo(()=>coreSession&&!friday?coreBook(state,now,classes,reviews):null,[state,now,classes,reviews,coreSession,inFridayMode]);
+ const best=!friday&&workQueue==='best',scoped=!friday&&(industry.enabled||best||!!book);
  const reserveSupply=useMemo(()=>bestReserveSupply(state,now,classes),[state,now,classes]);
- const nextReserve=best?reserveSupply.calls[0]:undefined;
+ const nextReserve=best&&!book?reserveSupply.calls[0]:undefined;
  const reserveFit=nextReserve&&classes.get(nextReserve.lead.id)?.bestFit;
- const outsideReserve=best&&industry.enabled?reserveSupply.total-reserveSupply.calls.length:0;
+ const outsideReserve=best&&!book&&industry.enabled?reserveSupply.total-reserveSupply.calls.length:0;
  // Workspace-wide email packs can include companies outside this selection.
  const mergePlan=useMemo(()=>state.settings.emailMergeMode===1&&!best?emailMergePlan(state,now):null,[state,now,best]);
  const rawLegacy=useMemo(()=>legacyActionableTasks(state,now),[state,now]);
- const legacyTasks=useMemo(()=>collapseEmailTasks(legacyWorkTasks(state,now,classes,rawLegacy),mergePlan),[state,now,classes,rawLegacy,mergePlan]),legacy=legacyTasks[0]||null;
+ const legacyTasks=useMemo(()=>{
+  const tasks=collapseEmailTasks(legacyWorkTasks(state,now,classes,rawLegacy),mergePlan);
+  return book?coreOrder(state,book,tasks,t=>t):tasks;
+ },[state,now,classes,rawLegacy,mergePlan,book]),legacy=legacyTasks[0]||null;
  const evaluation=useMemo(()=>{if(state.settings.intelligenceMode===2)return null;try{return evaluate(state,now)}catch{return null}},[state,now]);
- const decision=useMemo(()=>{if(!evaluation)return null;const d=focusDecision(state,evaluation,now,classes);return {...d,recommendations:collapseEmailRecommendations(d.recommendations,mergePlan)}},[state,evaluation,now,classes,mergePlan]);
+ const decision=useMemo(()=>{
+  if(!evaluation)return null;
+  const d=focusDecision(state,evaluation,now,classes);
+  const recommendations=collapseEmailRecommendations(d.recommendations,mergePlan);
+  return {...d,recommendations:book?coreOrder(state,book,recommendations,r=>r.task):recommendations};
+ },[state,evaluation,now,classes,mergePlan,book]);
  const counts=useMemo(()=>queueCounts(state,enabled?evaluation?.recommendations.map(r=>r.task)||[]:rawLegacy,classes,now),[state,enabled,evaluation,rawLegacy,classes,now]);
  const recommended=decision?selectRecommendation(decision,{callBlock,preferredId}):null;
  // Keep the Friday pass independent of the saved queue and normal visit history.
@@ -191,6 +202,7 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
    <div className="focus-controls">
    <WorkQueuePicker onFriday={friday ? friday.exit : fridayDate(now)?()=>onTab('friday'):undefined} showHint={false} selected={friday?'friday':workQueue} counts={counts.counts} bestCount={counts.best+counts.commitments} bestReserveCount={reserveSupply.calls.length} bestReserveTotal={reserveSupply.total} smallBusinessProspects={counts.smallBusinessProspects} commitments={counts.commitments} onChange={q=>{friday?.exit();setPreferredId('');onReturnRecommended();onWorkQueue(q)}}/>
    <nav className="focus-navigation" aria-label="Task navigation">
+    {!friday&&!book&&<button className="btn secondary small" onClick={()=>onTab('core500')}>Core 500</button>}
     <button className="btn secondary small" disabled={!previous} onClick={previous} aria-label="Previous task">Previous</button>
     <button className="btn secondary small" disabled={!forward} onClick={forward} aria-label="Next task">Next</button>
     <button className="btn quiet small" onClick={friday ? friday.first : onReturnRecommended} aria-label="Return to current recommended task">Recommended task</button>
@@ -220,7 +232,10 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
    </details>
    </div>
    <ManagerStrip rows={reviews} currentId={l?.id} onOpen={id=>onTab('recovery',id)}/>
-   {best&&<section className="best-leads-context" aria-label="Best leads filter">
+   {book&&<div className="cb-focus"><strong>Core Focus · {book.covered}/{book.members.length} attempted · {book.allThree} on all three</strong>
+    <button className="text-toggle" onClick={()=>onTab('core500')}>Weekly plan</button><button className="text-toggle" onClick={stopCore}>End Core Focus</button>
+   </div>}
+   {best&&!book&&<section className="best-leads-context" aria-label="Best leads filter">
     <span>Buyer interest and confirmed FX come first, then reviewed £1m+ FX prospects and approved Gold leads.</span>
     {(nextReserve||t&&outsideReserve>0)&&<div>
      {nextReserve&&<strong>{reserveSupply.calls.length} call-ready in Reserve{sector?' · '+sector.label:''}</strong>}
@@ -233,6 +248,7 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
 
    <div className="focus-card-frame">{feedback&&feedback.id!==initialFeedback.current&&(feedbackStatus==='saved'||feedbackStatus==='local')&&<span key={feedback.id} className="focus-accepted-pulse" aria-hidden="true"/>}
    {friday&&!t ? friday.empty : t?.origin==='email_merge'?<article className="focus-card" data-task-id={t.id}><span className="eyebrow">YOUR NEXT BEST ACTION</span><h1>Send daily email batch</h1><p>{t.description}</p><p className="hint">Promised and opportunity-specific follow-ups keep their individual timing. Downloading is preparation; only your sent confirmation completes the original email tasks.</p><button className="btn primary big" onClick={()=>onTab('emailBatch')}>Open daily email batch</button></article>:
+    !t&&book?<div className="focus-card"><Empty title="No eligible Core actions due" detail="Your current Focus filters and contact restrictions apply. Review missing evidence and commitments in the weekly plan."/><button className="btn secondary" onClick={()=>onTab('core500')}>Open Core 500</button></div>:
     !t&&nextReserve&&reserveFit?<BestReserveCallCard call={nextReserve} state={state} onSaveDescription={onSaveDescription} reason={BEST_LEAD_REASONS[reserveFit]} onStart={()=>{setPreferredId('');onActivateBestReserve(nextReserve,true)}}/>:
     !t?<div className="focus-card"><Empty title={best?`No best-lead ${callBlock?'calls':'actions'} due${sector?' in '+sector.label:''}`:sector?`No ${workQueue==='recommended'?'':queueLabel(workQueue)+' '}${callBlock?'calls':'actions'} due in ${sector.label}`:workQueue!=='recommended'?`No eligible ${queueLabel(workQueue)} actions due`:callBlock?'No eligible calls due':enabled?'No eligible action due':"You're clear for now"} detail={best?(outsideReserve>0?`${outsideReserve} first ${outsideReserve===1?'call is':'calls are'} ready in other industries.`:'There are no matching active actions or call-ready reserve prospects here. Choose Recommended to see other eligible work.'):sector?`Choose another industry above or review the ${sector.label} reserve. Due promises still appear here.`:state.settings.commercialSuitabilityGate===1&&callBlock&&workQueue==='recommended'?'Unassessed FX volume does not block calls. Check scheduled dates, contact details and clearance, plus Small Business placements, reviewed Below £1m FX assessments and research holds.':workQueue!=='recommended'?'Other queues remain available. Current schedules, ownership checks and contact filters still apply.':callBlock?'Other tasks stay queued. Switch Cold call mode off to see them; call dates and safety checks stay in place.':'Review scheduled work and eligibility before adding outreach.'}/><div className="button-row center">{allIndustriesButton}{!sector&&state.settings.commercialSuitabilityGate===1&&<button className="btn secondary" onClick={()=>onTab('prospects')}>Review commercial suitability</button>}{workQueue!=='recommended'&&<button className="btn primary" onClick={()=>onWorkQueue('recommended')}>Show recommended work</button>}{!best&&kpi.active&&reserveReady>0&&<button className="btn primary" onClick={onRefillCalls}>Activate up to 25 callable reserve leads ({reserveReady} ready)</button>}{!sector&&callBlock&&<button className="btn primary" onClick={()=>onColdCallMode(false)}>Turn off Cold call mode</button>}{industry.enabled&&<><button className="btn secondary" onClick={onIndustryReserve}>View industry Lead Reserve</button>{!outsideReserve&&<button className="btn quiet" onClick={()=>onIndustryChange(false,industry.category)}>Show all industries</button>}</>}{!sector&&<><button className="btn secondary" onClick={()=>onTab('tasks')}>View all tasks</button><button className="btn secondary" onClick={()=>onTab('history')}>Activity History</button></>}{!sector&&state.leads.some(l=>l.leadPool==='reserve')&&<button className="btn secondary" onClick={()=>onTab('reserve')}>Review lead reserve</button>}</div></div>:
    <article key={t.id+':'+(review?'review':'active')} className="focus-card focus-enter" aria-label={friday?"Friday call":undefined} data-task-id={t.id}>
@@ -250,6 +266,10 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
      <div><span className="micro-label">{coldResearch?'ASK ON THE CALL':'YOUR OBJECTIVE'}</span><p>{objective}</p></div>
      {!coldResearch&&success&&<div><span className="micro-label">WHAT COUNTS AS PROGRESS</span><p>{success}</p></div>}
     </section>}
+    {book&&l&&!review&&<details className="industry-pitch">
+     <summary>Sales coach · {book.byLead.get(l.id)?.why}</summary>
+     <BookCoach state={state} lead={l} now={now} review={book.byLead.get(l.id)?.review}/>
+    </details>}
     {historyBelow && previousCall}
 
     {!review&&sector?.question&&l&&t.type==='call'&&!isProtectedIndustryTask(t)&&!purpose&&!repair&&l.stage==='Prospecting'&&(l.readiness||1)<=2&&conversation?.summary.kind!=='spoken'&&
@@ -280,7 +300,7 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
    {!friday&&<>
    {enabled&&decision&&<PowerHour taskLabel={taskTitle} state={state} now={now} onStart={onStartSession} onEnd={onEndSession}/>}
    {!enabled&&decision&&<details className="shadow-comparison"><summary>Intelligence shadow comparison · {recommended?.task.id===legacy?.id?'agrees with current selection':'different recommendation'}</summary><p>{recommended?`${recommended.company}: ${taskTitle(recommended.task)} · action priority ${recommended.priority}/100`:'No eligible Intelligence action.'}</p>{recommended&&<p>{recommended.reasons[0]}</p>}<p className="hint">Comparison only. No tasks or activities are created.</p></details>}
-   {enabled&&!t&&!nextReserve&&!outsideReserve&&<div className="intelligence-empty"><p>No eligible Intelligence action is due. {decision?.blocked.length||0} safety or scheduling checks need review.</p><button className="btn secondary small" onClick={()=>onTab('settings')}>Review eligibility / evidence</button></div>}
+   {enabled&&!book&&!t&&!nextReserve&&!outsideReserve&&<div className="intelligence-empty"><p>No eligible Intelligence action is due. {decision?.blocked.length||0} safety or scheduling checks need review.</p><button className="btn secondary small" onClick={()=>onTab('settings')}>Review eligibility / evidence</button></div>}
    </>}
   </div>
   <div className="focus-bottom-stack" ref={bottom}>
