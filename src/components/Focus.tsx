@@ -20,6 +20,8 @@ import {taskRestriction} from '../lib/intelligence/eligibility';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {core} from '../lib/core';
 import {IndustryPicker} from './IndustryPicker';
+import {ManagerStrip} from './SalesManager';
+import {recoveryReviews} from '../lib/salesManager';
 import {industryAllowsTask,industryFocusConfig,industryLabel,industryOptions,industryReserveSupply,industryForLead,isProtectedIndustryTask} from '../lib/industryFocus';
 import {salesforceStatus,SF_STATUSES} from '../lib/salesforceContacts';
 import {contactFor,dialFor,emailFor,linkedInFor,latestActivity} from '../lib/helpers';
@@ -37,7 +39,7 @@ import type {SaveWebsite} from '../lib/companyResearch';
 import type {ExecutionFeedback} from '../lib/executionFeedback';
 import type {SyncStatus} from '../lib/autosave';
 export type OpenTask=(task:Task,action?:string,recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall)=>void;
-type Props={fridayOptions?:FridayOptions;missedOffer?:ReactNode;taskDraft?:(task:Task,friday?:FridayCall)=>ReactNode;onActivateBestReserve:(preview:BestReserveCall,startCall?:boolean)=>void;onWorkQueue:(q:QueueSelection)=>void;onQueueReview:(l:Lead)=>void;onSaveDescription:(id:string,value:string,expected:string)=>string|void;onSaveWebsite:SaveWebsite;feedback:ExecutionFeedback|null;syncStatus:SyncStatus|'local';feedbackStatus:SyncStatus|'local';onSalesforceQuickAdd:(lead:Lead,contact:Contact)=>void;onSalesforceQueue:(lead:Lead,contact:Contact)=>void;syncIndicator?:ReactNode;state:State;onAction:OpenTask;onToggleMenu:()=>void;onTab:(tab:string)=>void;copy:(s:string)=>void;onFX:(l:Lead)=>void;onEvidence:(l:Lead)=>void;onFeedback:(r:Recommendation,reason:FeedbackReason)=>boolean;onStartSession:(duration:30|45|60)=>void;onEndSession:()=>void;onColdCallMode:(enabled:boolean)=>void;onRefillCalls:()=>void;onImportCallLog:(rows:PhoneCallRow[],selections:ImportSelection)=>string|void;onIndustryChange:(enabled:boolean,category:string)=>void;onIndustryReserve:()=>void;trail:FocusTrail;onRecommendedViewed:(t:Task)=>void;onPrevious:()=>void;onNext:(candidate?:Task|null)=>void;onReturnRecommended:()=>void;onRecent:(index:number)=>void;onViewTask:(task:Task)=>void;onSaveActivity:(id:string,patch:ActivityFields,expected:string)=>string|void;onTaskNote:(t:Task,notes:string)=>string|void;onReadiness:(l:Lead)=>void;onHistory:(l:Lead)=>void;onPostAction:(kind:PostAction,l:Lead,c:Contact|null,a?:Activity)=>void;draftScope?:string};
+type Props={fridayOptions?:FridayOptions;missedOffer?:ReactNode;taskDraft?:(task:Task,friday?:FridayCall)=>ReactNode;onActivateBestReserve:(preview:BestReserveCall,startCall?:boolean)=>void;onWorkQueue:(q:QueueSelection)=>void;onQueueReview:(l:Lead)=>void;onSaveDescription:(id:string,value:string,expected:string)=>string|void;onSaveWebsite:SaveWebsite;feedback:ExecutionFeedback|null;syncStatus:SyncStatus|'local';feedbackStatus:SyncStatus|'local';onSalesforceQuickAdd:(lead:Lead,contact:Contact)=>void;onSalesforceQueue:(lead:Lead,contact:Contact)=>void;syncIndicator?:ReactNode;state:State;onAction:OpenTask;onToggleMenu:()=>void;onTab:(tab:string,reviewId?:string)=>void;copy:(s:string)=>void;onFX:(l:Lead)=>void;onEvidence:(l:Lead)=>void;onFeedback:(r:Recommendation,reason:FeedbackReason)=>boolean;onStartSession:(duration:30|45|60)=>void;onEndSession:()=>void;onColdCallMode:(enabled:boolean)=>void;onRefillCalls:()=>void;onImportCallLog:(rows:PhoneCallRow[],selections:ImportSelection)=>string|void;onIndustryChange:(enabled:boolean,category:string)=>void;onIndustryReserve:()=>void;trail:FocusTrail;onRecommendedViewed:(t:Task)=>void;onPrevious:()=>void;onNext:(candidate?:Task|null)=>void;onReturnRecommended:()=>void;onRecent:(index:number)=>void;onViewTask:(task:Task)=>void;onSaveActivity:(id:string,patch:ActivityFields,expected:string)=>string|void;onTaskNote:(t:Task,notes:string)=>string|void;onReadiness:(l:Lead)=>void;onHistory:(l:Lead)=>void;onPostAction:(kind:PostAction,l:Lead,c:Contact|null,a?:Activity)=>void;draftScope?:string};
 export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDescription,onSaveWebsite,feedback,feedbackStatus,syncStatus,onSalesforceQuickAdd,onSalesforceQueue,syncIndicator,state,onAction:performAction,onToggleMenu,onTab,copy,onFX,onEvidence,onFeedback,onStartSession,onEndSession,onColdCallMode,onRefillCalls,onImportCallLog,onIndustryChange,onIndustryReserve,trail,onRecommendedViewed,onPrevious,onNext,onReturnRecommended,onRecent,onViewTask,onSaveActivity,onTaskNote,onReadiness,onHistory,onPostAction,draftScope}:Props){
  const initialFeedback=useRef(feedback?.id);
  const execution=useRef<HTMLDivElement>(null),bottom=useRef<HTMLDivElement>(null);
@@ -75,6 +77,7 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
   };
  },[inFridayMode]);
  const classes=useMemo(()=>queueClassifications(state,now),[state,now]),workQueue=selectedQueue(state);
+ const reviews=useMemo(()=>recoveryReviews(state,now,classes),[state,now,classes]);
  const best=!friday&&workQueue==='best',scoped=!friday&&(industry.enabled||best);
  const reserveSupply=useMemo(()=>bestReserveSupply(state,now,classes),[state,now,classes]);
  const nextReserve=best?reserveSupply.calls[0]:undefined;
@@ -216,6 +219,7 @@ export function Focus({fridayOptions,missedOffer,taskDraft,onActivateBestReserve
    </>}
    </details>
    </div>
+   <ManagerStrip rows={reviews} currentId={l?.id} onOpen={id=>onTab('recovery',id)}/>
    {best&&<section className="best-leads-context" aria-label="Best leads filter">
     <span>Buyer interest and confirmed FX come first, then reviewed £1m+ FX prospects and approved Gold leads.</span>
     {(nextReserve||t&&outsideReserve>0)&&<div>

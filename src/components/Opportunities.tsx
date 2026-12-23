@@ -9,11 +9,12 @@ import {contactAllowed} from '../lib/intelligence/eligibility';
 import {protectedTask,localDate} from '../lib/intelligence/evidence';
 import {Badge,Empty,day} from './UI';
 import {Field} from './Dialogs';
+import {SalesManager} from './SalesManager';
 import {OpportunityMap} from './OpportunityMap';
 type Save=(id:string,input:OpportunityInput,expected:string,positive:boolean)=>string|void;
 const layoutKey='salesos.opportunities.layout';
 const viewNames:Record<string,string>={open:'Open opportunities',due:'Actions due','needs-step':'Needs attention',closed:'Closed opportunities'};
-export function Opportunities({state,onOpen,onWork,onSave,copy}:{state:State;onOpen:(id:string)=>void;onWork:(task:Task)=>void;onSave:Save;copy:(value:string)=>void}){
+export function Opportunities({state,onOpen,onWork,onSave,copy,recovery,reviewId,onRecovery}:{recovery:boolean;reviewId?:string;onRecovery:(show:boolean)=>void;state:State;onOpen:(id:string)=>void;onWork:(task:Task)=>void;onSave:Save;copy:(value:string)=>void}){
  const [tick,setTick]=useState(0);
  const conversations=useMemo(()=>conversationIndex(state,new Date()),[state,tick]);
  const taskTitle=(lead:Lead,task:Task)=>{
@@ -48,9 +49,10 @@ export function Opportunities({state,onOpen,onWork,onSave,copy}:{state:State;onO
   </>;
  }
  return <div className="page-content opportunities-page">
+  {recovery?<SalesManager reviewId={reviewId} state={state} onOpen={onOpen} onEdit={id=>setEditor({id,positive:false})} onBack={()=>onRecovery(false)}/>:<>
   <div className="page-heading"><div><h1>Opportunities</h1>
    <div className="op-totals"><span>Open <strong>{open.length}</strong></span><span>Actions due <strong>{due.length}</strong></span><span>Needs attention <strong>{gaps.length}</strong></span></div>
-  </div><button className="btn primary" onClick={()=>setEditor({id:'',positive:true})}>Record positive response</button></div>
+  </div><div className="button-row"><button type="button" className="btn secondary" onClick={()=>onRecovery(true)}>Sales Manager</button><button className="btn primary" onClick={()=>setEditor({id:'',positive:true})}>Record positive response</button></div></div>
   <div className="filters op-filters">
    <label className="field">Search opportunities<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Company, contact or next step"/></label>
    <label className="field">Opportunity view<select aria-label="Opportunity view" value={filter} onChange={e=>setFilter(e.target.value)}><option value="open">All open</option><option value="due">Action due</option><option value="needs-step">Needs attention</option><option value="closed">Closed / first trade</option></select></label>
@@ -61,6 +63,7 @@ export function Opportunities({state,onOpen,onWork,onSave,copy}:{state:State;onO
    ? <OpportunityMap rows={visible} rootLabel={search?'Matching opportunities':viewNames[filter]} attentionFirst={filter==='needs-step'} taskTitle={taskTitle} renderDetails={renderDetails}/>
    : <div className="stack">{visible.map(r=><article className="panel stack" key={r.lead.id} aria-label={'Opportunity · '+r.lead.company}>{renderDetails(r,true)}</article>)}</div>)}
   {!visible.length&&<Empty title={filter==='closed'?'No closed opportunities':'No opportunities in this view'} detail="Log a Positive response — interested call, a booked meeting, or record an actual positive email/LinkedIn response here. A connected call, research score or copied number alone does not create an opportunity."/>}
+  </>}
   {editor&&<OpportunityEditor conversations={conversations} key={editor.id||'new'} state={state} leadId={editor.id} positive={editor.positive} onClose={()=>setEditor(null)} onSave={onSave}/>}
  </div>;
 }
