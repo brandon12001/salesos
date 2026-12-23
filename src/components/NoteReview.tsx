@@ -3,7 +3,8 @@ import {buyerSignal,type BuyerSignal} from '../lib/buyerSignals';
 import {localAIStatus,reviewLocalNote,type LocalNoteReview} from '../lib/localNoteAI';
 import {guidance,safeguards} from '../lib/salesManager';
 
-export function NoteReview({text,showHint=true}:{text:string;showHint?:boolean}){
+type CoachCheck=(kind:BuyerSignal['kind'])=>string;
+export function NoteReview({text,showHint=true,coachCheck}:{text:string;showHint?:boolean;coachCheck?:CoachCheck}){
  const [available,setAvailable]=useState(false);
  useEffect(()=>{
   let active=true;
@@ -12,10 +13,10 @@ export function NoteReview({text,showHint=true}:{text:string;showHint?:boolean})
  },[]);
  const note=text.trim();
  if(!note)return null;
- return <NoteResult key={note} note={note} available={available&&note.length<=4000} showHint={showHint}/>;
+ return <NoteResult key={note} note={note} available={available&&note.length<=4000} showHint={showHint} coachCheck={coachCheck}/>;
 }
 
-function NoteResult({note,available,showHint}:{note:string;available:boolean;showHint:boolean}){
+function NoteResult({note,available,showHint,coachCheck}:{note:string;available:boolean;showHint:boolean;coachCheck?:CoachCheck}){
  const rule=buyerSignal(note);
  const request=useRef<AbortController|null>(null);
  const [model,setModel]=useState<LocalNoteReview|null>();
@@ -44,6 +45,7 @@ function NoteResult({note,available,showHint}:{note:string;available:boolean;sho
    <p>{guidance[primary.kind][1]}</p>
    <q>{primary.quote}</q>
    {different&&model&&<p>On-device AI · {guidance[model.kind][0]}. <q>{model.quote}</q> Check both before proceeding.</p>}
+   {model&&!different&&coachCheck&&<p>Coach · Verify internally · {coachCheck(model.kind)}</p>}
    {model&&!different&&(model.amount||model.timing)&&<p>In your note · {[model.amount,model.timing].filter(Boolean).join(' · ')}</p>}
   </div>}
   {available&&model===undefined&&<button type="button" className="btn secondary small" onClick={analyse} disabled={busy}>{busy?'Checking on device…':'Review note with on-device AI'}</button>}
