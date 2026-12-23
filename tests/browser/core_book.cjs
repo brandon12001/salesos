@@ -57,6 +57,14 @@ async function exercise(browser){
   await detail.getByText('Copied for this record').waitFor();
   assert.doesNotMatch(await page.evaluate(()=>navigator.clipboard.readText()),/Fictional|07700|fictional\.example|150000/);
   await button('Database intelligence').click();
+  await page.getByRole('heading',{name:'Daily research · Whole book'}).waitFor();
+  await page.locator('.dr-filters button').filter({hasText:'Needs fresh evidence'}).click();
+  await page.getByLabel('Search daily research').fill('Fictional Components');
+  assert.equal(await page.locator('.dr-results button').count(),1);
+  await page.locator('.dr-results button').click();
+  await detail.getByRole('heading',{name:'Fictional Components'}).waitFor();
+  await detail.getByText('FX authority unconfirmed').first().waitFor();
+  await button('Database intelligence').click();
   await snap('data');
   await page.locator('.cb-data button').filter({hasText:'LinkedIn profile'}).click();
   assert.equal(await page.locator('.cb-choices button').count(),3);

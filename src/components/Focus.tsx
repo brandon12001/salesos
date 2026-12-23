@@ -35,6 +35,7 @@ import {PowerHour,RecommendationDetails} from './Intelligence';
 import {activityContact,activityForTask,CONVERSATION_OUTCOMES,type ActivityFields} from '../lib/activityWorkflow';
 import type {FocusTrail} from '../lib/focusTrail';
 import {ProspectWorkspace,type PostAction} from './PostCall';
+import {ResearchCard} from './DailyResearch';
 import {CompanyResearch} from './CompanyResearch';
 import {CompanyIdentity} from './CompanyIdentity';
 import type {SaveWebsite} from '../lib/companyResearch';
@@ -259,6 +260,7 @@ export function Focus({coreSession,stopCore,fridayOptions,missedOffer,taskDraft,
     {best&&bestFit&&!review&&<p className="best-lead-reason">{BEST_LEAD_REASONS[bestFit]}{l?.opportunityScore!=null?' · Research score '+l.opportunityScore+'/100':''}</p>}
     {outsidePromise&&<p className="commitment-outside">Protected commitment outside today's focus</p>}
     {!historyBelow && previousCall}
+    {l&&!review&&<ResearchCard state={state} key={'daily:'+l.id+':'+c?.id} lead={l} now={now} compact contactId={c?.id} question={!!coldResearch&&!purpose&&!repair&&!t.isCommitment&&t.type==='call'&&l.stage==='Prospecting'&&!l.lastMeaningfulAt}/>}
     {l&&<CompanyIdentity showQuestion={false} compact={!!coldResearch || (review && t.type==='call')} progress={coldResearch ? success : undefined} brief={brief} key={'identity:'+l.id} state={state} lead={l} onSave={onSaveDescription}/>}
 
     {!review&&<section className="focus-purpose">

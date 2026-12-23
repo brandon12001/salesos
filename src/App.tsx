@@ -1,3 +1,4 @@
+import {DailyResearch} from './components/DailyResearch';
 import {Core500} from './components/Core500';
 import {callableTopUpPlan,topUpCallableProspects} from './lib/callableTopUp';
 import {SeniorContacts} from './components/SeniorContacts';
@@ -240,7 +241,7 @@ function Workspace({user}:{user?:User}){
    try{commit(s=>confirmMissedEmail(s,id,stamp,subject,new Date()),{replenish:false,feedback:true});setMissedId('');message('Email recorded as sent.')}catch(e){message((e as Error).message)}
  }}/>:null;
  const syncIndicator=workspace?<SyncIndicator snapshot={workspace.snapshot} onOpen={()=>openTab('settings')}/>:undefined;
- return <div className={`shell ${tab==='focus'||tab==='friday'?'is-focus':''} ${!menu?'is-collapsed':''}`}>
+ return <DailyResearch key={user?.id} userId={user?.id}><div className={`shell ${tab==='focus'||tab==='friday'?'is-focus':''} ${!menu?'is-collapsed':''}`}>
   {feedback&&<ExecutionFeedback event={feedback} status={feedbackStatus} celebrate={state.settings.celebrationEffects!==0}/>}
   <aside className={`sidebar ${menu?'visible':''}`} aria-label="Main navigation" inert={!menu}><div className="sidebar-heading"><div className="brand-mark">ϟ</div><div><strong>Sales<span>OS</span></strong><small>PROGRESSION FIRST</small></div><button className="icon-btn sidebar-close" aria-label="Close navigation" onClick={()=>setMenu(false)}><Icon name="x"/></button></div><nav>{NAV.map(([id,label,icon])=><button className={tab===id?'active':''} onClick={()=>openTab(id)} key={id}><Icon name={icon}/>{label}{id==='research'&&leadFactory(state).candidates.some(c=>c.status==='unchecked'&&qualityTier(c)==='ready')&&<span className="nav-counter">{leadFactory(state).candidates.filter(c=>c.status==='unchecked'&&qualityTier(c)==='ready').length}</span>}{id==='resolution'&&core.pending(state).filter((t:Task)=>t.type==='research').length>0&&<span className="nav-counter">{core.pending(state).filter((t:Task)=>t.type==='research').length}</span>}{id==='reserve'&&state.leads.filter(l=>l.leadPool==='reserve'&&l.crmClearance!=='hold'&&core.reserveReviewDue(l)<=core.today()).length>0&&<span className="nav-counter">{state.leads.filter(l=>l.leadPool==='reserve'&&l.crmClearance!=='hold'&&core.reserveReviewDue(l)<=core.today()).length}</span>}{id==='dupes'&&core.dupeQueue(state).some((l:Lead)=>core.dupeState(l)==='review-due')&&<span className="nav-counter">{core.dupeQueue(state).filter((l:Lead)=>core.dupeState(l)==='review-due').length}</span>}</button>)}</nav><div className="sidebar-footer"><strong>{user?'PRIVATE WORKSPACE':'BROWSER STORAGE'}</strong><span>Only fictional or approved data</span></div></aside>
   {menu&&<div className="sidebar-veil" onClick={()=>setMenu(false)} />}
@@ -297,5 +298,5 @@ function Workspace({user}:{user?:User}){
   {readinessLead&&<ConfirmReadiness lead={core.getLead(state,readinessLead.id)||readinessLead} onClose={()=>setReadinessLead(null)} onSubmit={submitReadiness}/>}
   {workspace?.snapshot.unsavedDocument&&<UnsavedChangeBackup engine={workspace.engine} snapshot={workspace.snapshot}/>}
   {toast&&<div className="toast" role="status">{toast.text}</div>}
- </div>;
+ </div></DailyResearch>;
 }

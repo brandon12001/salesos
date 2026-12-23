@@ -2,6 +2,7 @@ import {useEffect,useMemo,useState} from 'react';
 import type {Lead,State} from '../types';
 import {BOOK_TARGET,coreBook,type BookRow,type CoreBook} from '../lib/coreBook';
 import type {BookCoverage} from '../lib/bookCoverage';
+import {ResearchCard,ResearchOverview} from './DailyResearch';
 import {BookCompare} from './BookCompare';
 import {BookCoach} from './BookCoach';
 import {Icon} from './UI';
@@ -104,6 +105,7 @@ function Details({row:r,props,now}:{row:BookRow;props:Props;now:Date}){
   {r.blocked&&r.blocked!==review?.title&&<p className="cb-warning"><strong>Check first</strong> · {r.blocked}</p>}
   {review&&<div className="cb-alert"><strong>{review.title}</strong> · {review.action}
    <button className="text-toggle" onClick={()=>props.onReview(l.id)}>Review evidence</button></div>}
+  <ResearchCard state={props.state} lead={l} now={now} question={!r.promise&&!review&&!q.duplicate&&!q.excluded&&l.stage==='Prospecting'&&!l.lastMeaningfulAt}/>
   <div className="cb-routes">{channel('Phone',w?.call,q.phone,q.phoneVerified)}{channel('Email',w?.email,q.email,q.emailVerified)}{channel('LinkedIn',w?.linkedin,q.linkedin,q.linkedinVerified)}</div>
   {q.linkedin&&!q.linkedinConnected&&<small>Profile on file · No connection recorded</small>}
   <div className="cb-facts">
@@ -162,7 +164,9 @@ export function Core500(props:Props){
   </div>
   <div className="cb-tabs">{[['plan','Weekly plan'],['data','Database intelligence'],['results','Conversion'],['compare','Compare names']].map(([k,name])=>
    <button key={k} aria-pressed={view===k} onClick={()=>setView(k)}>{name}</button>)}</div>
-  {view==='compare'?<BookCompare rows={book.rows} onOpen={props.onOpen}/>:view==='results'?<Results coverage={coverage}/>:view==='data'?<Intelligence book={book} choose={choose}/>:<>
+  {view==='compare'?<BookCompare rows={book.rows} onOpen={props.onOpen}/>:view==='results'?<Results coverage={coverage}/>:view==='data'?<><ResearchOverview state={props.state} now={now} select={key=>{
+    choose('all');setPage(Math.max(0,Math.floor(book.rows.findIndex(r=>r.lead.id===key)/pageSize)));setId(key);
+   }}/><Intelligence book={book} choose={choose}/></>:<>
    <section className="cb-panel cb-plan">
     <div className="cb-row"><h2>Weekly coverage</h2><small>{book.ready} with three routes and no flagged block</small></div>
     <div className="cb-progress">{([['Calls','nocall',channels.calls],['Email','noemail',channels.emails],['LinkedIn','nolinkedin',channels.linkedin]] as const).map(([label,key,n])=>
