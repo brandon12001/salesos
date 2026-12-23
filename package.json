@@ -13,7 +13,7 @@
     "test:reserve": "node tests/test_reserve.cjs",
     "test:autosave": "node tests/test_autosave.cjs",
     "test:browser": "node tests/browser/run.cjs && node tests/browser/friday_calls.cjs && node tests/browser/outlook_draft.cjs && node tests/browser/callable_top_up.cjs && node tests/browser/email_mode.cjs && node tests/browser/sales_manager.cjs && node tests/browser/core_book.cjs",
-    "test:book": "node tests/test_book_quality.cjs && node tests/test_book_coverage.cjs && node tests/test_book_coach.cjs && node tests/test_core_book.cjs",
+    "test:book": "node tests/test_book_quality.cjs && node tests/test_book_coverage.cjs && node tests/test_book_coach.cjs && node tests/test_core_book.cjs && node tests/test_daily_research.cjs",
     "test:manager": "node tests/test_buyer_signals.cjs && node tests/test_local_note_ai.cjs && node tests/test_sales_manager.cjs",
     "test:intelligence": "node tests/test_intelligence.cjs",
     "test:focus": "node tests/test_focus_workflow.cjs",
