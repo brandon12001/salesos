@@ -1,3 +1,6 @@
+import {Graveyard} from './components/Graveyard';
+import {workingBook,restoreHidden} from './lib/workingBook';
+import {applyBook,archiveCompany,restoreCompany} from './lib/salesforceBook';
 import {outreachPolicy} from './lib/outreach';
 import {decideCheck,recordOwner} from './lib/outreachReview';
 import {Outreach} from './components/Outreach';
@@ -58,7 +61,7 @@ import {CommercialEvidenceDialog} from './components/Intelligence';
 import {prepareAction,recordActiveClearance,recordDecision,rejectRecommendation,saveCommercial} from './lib/intelligence/actions';
 import {endSession,startSession} from './lib/intelligence/session';
 import type {Recommendation} from './lib/intelligence/types';
-type Tab='core500'|'recovery'|'emailMode'|'emailBatch'|'friday'|'focus'|'opportunities'|'prospects'|'research'|'reserve'|'dupes'|'pipeline'|'tasks'|'resolution'|'insights'|'value'|'settings'|'history'|'salesforceContacts';
+type Tab='ownership'|'core500'|'recovery'|'emailMode'|'emailBatch'|'friday'|'focus'|'opportunities'|'prospects'|'research'|'reserve'|'dupes'|'pipeline'|'tasks'|'resolution'|'insights'|'value'|'settings'|'history'|'salesforceContacts';
 type Modal={task:Task;preset:string;recommendation?:Recommendation;friday?:FridayCall}|null;
 function actionTask(s:State,preview:Task,now:Date,recommendation?:Recommendation,friday?:FridayCall):Task {
  if(friday)return prepareFridayCall(s,friday,now);
@@ -67,7 +70,7 @@ function actionTask(s:State,preview:Task,now:Date,recommendation?:Recommendation
  assertPendingAction(s,task,now);
  return task;
 }
-const NAV:[Tab,string,string][]=[['focus','Focus Mode','bolt'],['core500','Core 500','target'],['emailMode','Email Mode','list'],['emailBatch','Email batch','list'],['opportunities','Opportunities','target'],['prospects','Prospects','users'],['research','Lead Research','search'],['reserve','Lead Reserve','target'],['dupes','Dupe Queue','archive'],['salesforceContacts','Salesforce Lead Queue','users'],['pipeline','Pipeline','chart'],['tasks','Task Queue','list'],['history','Activity History','archive'],['resolution','Contact Resolution','search'],['insights','Buyer Intelligence','target'],['value','Pipeline Value','chart'],['settings','Settings','settings']];
+const NAV:[Tab,string,string][]=[['focus','Focus Mode','bolt'],['core500','Core 500','target'],['emailMode','Email Mode','list'],['emailBatch','Email batch','list'],['opportunities','Opportunities','target'],['prospects','Prospects','users'],['research','Lead Research','search'],['reserve','Lead Reserve','target'],['dupes','Dupe Queue','archive'],['ownership','Salesforce & Graveyard','archive'],['salesforceContacts','Salesforce Lead Queue','users'],['pipeline','Pipeline','chart'],['tasks','Task Queue','list'],['history','Activity History','archive'],['resolution','Contact Resolution','search'],['insights','Buyer Intelligence','target'],['value','Pipeline Value','chart'],['settings','Settings','settings']];
 export default function App(){
  const auth=useCloudAuth();
  if(cloud&&(auth.loading||!auth.session))return <CloudSignIn loading={auth.loading}/>;
@@ -76,7 +79,9 @@ export default function App(){
 function Workspace({user}:{user?:User}){
  const workspace=useCloudWorkspace(user?.id),engine=workspace?.engine;
  const [localState,setState]=useState<State>(restoreLocal);
- const state=workspace?.snapshot.document||localState,stateRef=useRef(state);
+ const full=workspace?.snapshot.document||localState,fullRef=useRef(full);
+ fullRef.current=full;
+ const state=useMemo(()=>workingBook(full),[full]),stateRef=useRef(state);
  stateRef.current=state;
  const feed=useDailyFeed();
  const [guardTick,tickGuard]=useState(0);
@@ -107,26 +112,30 @@ function Workspace({user}:{user?:User}){
  const [evidenceLead,setEvidenceLead]=useState<Lead|null>(null);
  const snoozeRecommendation=useRef<Recommendation|undefined>(undefined);
  useEffect(()=>{if(!toast)return;const id=setTimeout(()=>setToast(null),4000);return()=>clearTimeout(id)},[toast]);
- const commit=useCallback(<T,>(action:(draft:State)=>T,options:{replenish?:boolean;feedback?:boolean;source?:string}={}):T=>{
+ const commit=useCallback(<T,>(action:(draft:State)=>T,options:{replenish?:boolean;feedback?:boolean;source?:string;canonical?:boolean}={}):T=>{
    if(options.feedback)setFeedback(null);
-   const before=engine?engine.getSnapshot().document:stateRef.current;const draft=structuredClone(before);const result=action(draft);
+   const original=engine?engine.getSnapshot().document:fullRef.current;
+   const before=options.canonical?original:workingBook(original);
+   const draft=structuredClone(before);const result=action(draft);
    if(result&&typeof result==='object'&&'error' in result&&result.error)throw new Error(String(result.error));
    // Opt-in replenishment runs only after a saved user action. New CSV imports stay
    // passive by default; no auto-activation happens until the user enables it.
-   if(options.replenish!==false&&draft.settings.callableTopUp!==1&&draft.settings.reserveAutoActivate){
+   if(!options.canonical&&options.replenish!==false&&draft.settings.callableTopUp!==1&&draft.settings.reserveAutoActivate){
      const now=new Date(),guard=outreachPolicy(draft,feed,now);
      if(!guard.unavailable)core.autoReplenishReserve(draft,(l:Lead)=>reserveStepAllowed(draft,l,now,guard.route),(t:Task)=>!guard.task(t));
    }
-   const violations=core.checkInvariants(draft) as string[];
+   const document=options.canonical?draft:restoreHidden(original,draft);
+   const violations=core.checkInvariants(document) as string[];
    if(violations.length){throw new Error('Safety rule blocked save: '+violations.join('; '))}
    const event=options.feedback?executionFeedback(before,draft,new Date()):null;
-   if(engine)engine.change(draft,options.source);else persistLocal(draft);stateRef.current=draft;setState(draft);if(event)setFeedback(event);return result;
+   if(engine)engine.change(document,options.source);else persistLocal(document);
+   fullRef.current=document;stateRef.current=workingBook(document);setState(document);if(event)setFeedback(event);return result;
  },[engine,feed]);
  const [supplyDay,setSupplyDay]=useState(()=>core.today());
  useEffect(()=>{const timer=setInterval(()=>setSupplyDay(core.today()),60000);return()=>clearInterval(timer)},[]);
  useEffect(()=>{
   if(policy.unavailable||engine&&(!workspace?.snapshot.ready||syncStatus!=='saved'))return;
-  const current=engine?engine.getSnapshot().document:stateRef.current;
+  const current=engine?workingBook(engine.getSnapshot().document):stateRef.current;
   const now=new Date();
   if(current.settings.callableTopUp===1&&callableTopUpPlan(current,now,policy.route).ready.length){
    try{commit(s=>topUpCallableProspects(s,now,policy.route),{replenish:false,source:'callable-top-up'})}catch(error){message((error as Error).message)}
@@ -151,7 +160,7 @@ function Workspace({user}:{user?:User}){
  const onSaveWebsite:SaveWebsite=(id,value,expected)=>{try{commit(s=>saveWebsite(s,id,value,expected),{replenish:false});message('Verified website saved on this device; cloud status is shown above.')}catch(e){return (e as Error).message}};
  const setSFStatus:SetContactStatus=(ref,status,note,expected)=>{try{const [contact]=commit(s=>setSalesforceStatuses(s,[ref],status,note,{[ref.leadId+':'+ref.contactId]:expected},new Date()),{replenish:false});return {contact}}catch(e){return {error:(e as Error).message}}};
  const saveSFCopy:SaveContactCopy=(ref,fields,expected)=>{try{return {contact:commit(s=>saveQuickAddDetails(s,ref,fields,expected),{replenish:false})}}catch(e){return {error:(e as Error).message}}};
- const updateState=useCallback((updated:State)=>{const parsed=core.normalize(updated);if(!parsed)throw new Error('Incompatible backup');if(engine)engine.change(parsed);else persistLocal(parsed);stateRef.current=parsed;setState(parsed);setFeedback(null);setTrail(emptyTrail());setPostModal(null);setSFContact(null);setQueueLead(null);setHistoryScope(undefined);setTab('focus');message('SalesOS database restored.')},[message,engine]);
+ const updateState=useCallback((updated:State)=>{const parsed=core.normalize(updated);if(!parsed)throw new Error('Incompatible backup');if(engine)engine.change(parsed);else persistLocal(parsed);fullRef.current=parsed;stateRef.current=workingBook(parsed);setState(parsed);setFeedback(null);setTrail(emptyTrail());setPostModal(null);setSFContact(null);setQueueLead(null);setHistoryScope(undefined);setTab('focus');message('SalesOS database restored.')},[message,engine]);
  const copy=useCallback(async(value:string)=>{try{await navigator.clipboard.writeText(value);message('Copied — paste into Teams, Outlook or your browser.')}catch{message('Clipboard not available here. Select and copy manually.')}},[message]);
  const doTask=useCallback((t:Task,preset='complete',recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall)=>{
    if(friday && !fridayDate(new Date())){exitFriday();return}
@@ -236,8 +245,8 @@ function Workspace({user}:{user?:User}){
  useEffect(()=>{if(tab!=='focus')setCoreSession(false)},[tab]);
  const [reviewId,setReviewId]=useState<string>();
  const openTab=(t:Tab)=>{if(t==='friday'&&!fridayDate(new Date()))return;setTab(t);setMenu(false)};
- const handleImport=(text:string):ImportStats|null=>{try{const report=commit(s=>importLusha(s,text));message(`${report.created} companies added to reserve · ${report.scored} scored · ${report.merged} contact updates.`);return report}catch(e){message((e as Error).message);return null}};
- const handleEnrichment=(plan:EnrichmentPlan):boolean=>{try{const count=commit(s=>applyCompanyEnrichment(s,plan),{replenish:false});message(count+' company profiles enriched. Check the cloud Saved indicator before closing.');return true}catch(e){message((e as Error).message);return false}};
+ const handleImport=(text:string):ImportStats|null=>{try{const report=commit(s=>importLusha(s,text),{canonical:true});message(`${report.created} companies added to reserve · ${report.scored} scored · ${report.merged} contact updates.`);return report}catch(e){message((e as Error).message);return null}};
+ const handleEnrichment=(plan:EnrichmentPlan):boolean=>{try{const count=commit(s=>applyCompanyEnrichment(s,plan),{canonical:true});message(count+' company profiles enriched. Check the cloud Saved indicator before closing.');return true}catch(e){message((e as Error).message);return false}};
  const demo=()=>{try{commit(s=>{
    const make=(data:any)=>core.createLead(s,data);
    const a=make({company:'Northstar Talent Partners Ltd',sector:'International recruitment',contact:'Alex Morgan',title:'Finance Director',mobile:'07700900201',email:'alex@northstar.example',readiness:1,fit:5});
@@ -246,6 +255,14 @@ function Workspace({user}:{user?:User}){
    if(b&&!b.duplicate){core.setReadiness(s,b,3,'CFO asked to see how the service works',{barrier:'FX pricing yet to be reviewed'})}
   });message('Fictional demo companies added.')}catch(e){message((e as Error).message)}};
  const openProspect=(id:string)=>{setFocusLead(id);openTab('prospects')};
+ function editOwnership(edit:(draft:State)=>void){
+  const live=engine?.getSnapshot();
+  if(fullRef.current!==full||live&&(!live.ready||live.dirty||live.unsavedDocument||live.status!=='saved'||live.document!==full))throw Error('Wait for Saved and review the latest workspace before changing ownership.');
+  commit(edit,{canonical:true,replenish:false,source:'ownership-review'});
+  setTrail(emptyTrail());setQueueLead(null);setPostModal(null);setSFContact(null);
+  setModal(null);setFxLead(null);setEvidenceLead(null);setFocusLead('');setReadinessLead(null);setSnooze(null);
+  message('SalesOS updated. Salesforce is unchanged.');
+ }
  const currentTab=tab==='recovery'?'opportunities':tab==='resolution'?'tasks':tab;
  if(workspace&&(!workspace.snapshot.ready||workspace.snapshot.status==='conflict'))return <CloudGate engine={workspace.engine} snapshot={workspace.snapshot}/>;
  const seniorContactTools=<SeniorContacts state={state} syncStatus={syncStatus||'local'} onApply={(updates,mode)=>{commit(s=>applyContactResearch(s,updates,mode),{replenish:false})}}/>;
@@ -279,12 +296,16 @@ function Workspace({user}:{user?:User}){
     taskDraft={(task,friday)=><DraftOffer state={state} source={{taskId:task.id,friday}} current={currentDraftState} copy={copy} onSave={saveDraft}/>}
     onQueueReview={lead=>setQueueLead(lead.id)} onActivateBestReserve={onActivateBestReserve} onWorkQueue={q=>{try{commit(s=>setWorkQueue(s,q),{replenish:false});currentRecommended()}catch(e){message((e as Error).message)}}} onSaveDescription={onSaveDescription} onSaveWebsite={onSaveWebsite} onImportCallLog={onImportCallLog} onRefillCalls={()=>{try{const r=commit(s=>replenishCallSupply(s,new Date(),true,policy.route),{replenish:false});message(r.activated?`${r.activated} callable reserve companies activated. Continue with your next eligible call.`:'No reserve calls activated. Check phone details, Salesforce clearance, scoring and the maximum active prospect setting in Lead Reserve.');currentRecommended()}catch(e){message((e as Error).message)}}} feedback={feedback} feedbackStatus={feedbackStatus} syncStatus={syncStatus||'local'} onSalesforceQuickAdd={(lead,contact)=>setSFContact({leadId:lead.id,contactId:contact.id})} onSalesforceQueue={(lead,contact)=>{const r=setSFStatus({leadId:lead.id,contactId:contact.id},'needs_adding',contact.salesforceVerificationNote||'',statusStamp(contact));message(r.error||'Contact added to Salesforce queue · current task unchanged.')}} trail={trail} onRecommendedViewed={recommendedViewed} onPrevious={()=>setTrail(previousVisit)} onNext={candidate=>setTrail(t=>nextVisit(t,candidate))} onReturnRecommended={currentRecommended} onRecent={index=>setTrail(t=>({...t,index,following:false}))} onViewTask={showTask} onSaveActivity={editActivity} onTaskNote={(task,notes)=>{try{commit(s=>{const saved=core.getTask(s,task.id);if(!saved||saved.status==='pending')throw Error('Choose a historical task.');saved.reviewNotes=notes},{replenish:false});message('Review notes saved.')}catch(e){return (e as Error).message}}} onReadiness={setReadinessLead} onHistory={lead=>{setProspectFilters(emptyHistoryFilters());setHistoryScope(lead.id)}} onPostAction={(kind,lead,contact,activity)=>setPostModal({kind,leadId:lead.id,contactId:contact?.id||null,activityId:activity?.id})} draftScope={user?.id} onIndustryChange={(enabled,category)=>{try{commit(s=>setIndustryFocus(s,{enabled,category}),{replenish:false});message(enabled?'Industry Focus updated. Due promises remain visible.':'Industry Focus off · all industries available.')}catch(e){message((e as Error).message)}}} onIndustryReserve={()=>openTab('reserve')} onColdCallMode={enabled=>{try{commit(s=>setColdCallMode(s,enabled),{replenish:false})}catch(e){message((e as Error).message)}}} syncIndicator={syncIndicator} state={state} onFX={setFxLead} copy={copy} onAction={doTask} onToggleMenu={()=>setMenu(v=>!v)} onTab={(t,id)=>{setReviewId(id);openTab(t as Tab)}} onEvidence={setEvidenceLead} onFeedback={(r,reason)=>{try{commit(s=>rejectRecommendation(s,r,reason,new Date()));message('Feedback saved; recommendation deferred.');return true}catch(e){message((e as Error).message);return false}}} onStartSession={duration=>{try{commit(s=>startSession(s,duration,new Date()));message('Suggested work session started.')}catch(e){message((e as Error).message)}}} onEndSession={()=>{try{commit(endSession);message('Session ended.')}catch(e){message((e as Error).message)}}}/>:
   <><div className="manage-toolbar"><button className="icon-btn" title="Show navigation" onClick={()=>setMenu(v=>!v)}><Icon name="menu"/></button><span className="brand-small">ϟ Sales<span>OS</span></span><small>MANAGEMENT</small>{syncIndicator}<span className="toolbar-spacer"/><button className="btn secondary small" onClick={()=>openTab('focus')}><Icon name="bolt"/> Back to Focus</button></div>
+   {currentTab==='ownership'&&<Graveyard state={full} onOpen={openProspect}
+    onArchive={id=>editOwnership(s=>archiveCompany(s,id))}
+    onRestore={id=>editOwnership(s=>restoreCompany(s,id))}
+    onApply={(rows,count)=>editOwnership(s=>{applyBook(s,rows,count)})}/>}
    {currentTab==='core500'&&<Core500 state={state} onFocus={()=>{currentRecommended();setCoreSession(true);openTab('focus')}}
      onOpen={openProspect} onEvidence={setEvidenceLead} onFX={setFxLead} onQueue={l=>setQueueLead(l.id)}
      onReview={id=>{setReviewId(id);openTab('recovery')}}/>}
    {currentTab==='emailMode'&&<EmailMode state={state} syncStatus={workspace?.snapshot.unsavedDocument?'error':syncStatus||'local'} mutate={fn=>{
     const live=engine?.getSnapshot();
-    if(live&&(!live.ready||live.unsavedDocument||live.document!==state||!(live.status==='saved'||(live.status==='saving'&&syncStatus==='saving'&&live.dirty)))){
+    if(live&&(!live.ready||live.unsavedDocument||live.document!==full||!(live.status==='saved'||(live.status==='saving'&&syncStatus==='saving'&&live.dirty)))){
      throw new Error('Workspace changed. Check sync and review the draft again.');
     }
     commit(fn,{replenish:false});currentRecommended();
@@ -311,7 +332,7 @@ function Workspace({user}:{user?:User}){
    {currentTab==='tasks'&&<TaskQueue state={tab==='resolution'?{...state,tasks:state.tasks.filter(t=>t.type==='research')}:state} onTask={t=>{if(t.leadId&&policy.task(t)){openProspect(t.leadId);return}if(['call','callback','deal','meeting','research'].includes(t.type))doTask(t,t.type==='call'?'connected':'complete');else {showTask(t);openTab('focus')}}}/>}
    {currentTab==='insights'&&<Insights state={state} onProspect={openProspect}/>}
    {currentTab==='value'&&<ValueDashboard state={state} onProspect={openProspect}/>}
-   {currentTab==='settings'&&<Settings onSaveBcc={value=>{try{commit(s=>setOutlookBcc(s,value),{replenish:false});message('Outlook Bcc saved.')}catch(e){message((e as Error).message)}}} onApplyCallPrep={plan=>{try{commit(s=>applyCallPreparation(s,plan,new Date()),{replenish:false})}catch(e){return (e as Error).message}}} onEvidence={setEvidenceLead} cloudPanel={workspace&&user?<CloudPanel user={user} engine={workspace.engine} snapshot={workspace.snapshot}/>:undefined} state={state} onRestore={updateState} onImport={handleImport} onEnrichmentImport={handleEnrichment} onDemo={demo} onTargets={targets=>{try{commit(s=>{s.settings={...s.settings,...targets}},{replenish:false});message('Settings saved.')}catch(e){message((e as Error).message)}}} onSequence={sequence=>{try{commit(s=>{s.sequence=sequence});message('New sequence template saved.')}catch(e){message((e as Error).message)}}} notify={message}/>}
+   {currentTab==='settings'&&<Settings onSaveBcc={value=>{try{commit(s=>setOutlookBcc(s,value),{replenish:false});message('Outlook Bcc saved.')}catch(e){message((e as Error).message)}}} onApplyCallPrep={plan=>{try{commit(s=>applyCallPreparation(s,plan,new Date()),{replenish:false})}catch(e){return (e as Error).message}}} onEvidence={setEvidenceLead} cloudPanel={workspace&&user?<CloudPanel user={user} engine={workspace.engine} snapshot={workspace.snapshot}/>:undefined} state={full} onRestore={updateState} onImport={handleImport} onEnrichmentImport={handleEnrichment} onDemo={demo} onTargets={targets=>{try{commit(s=>{s.settings={...s.settings,...targets}},{replenish:false});message('Settings saved.')}catch(e){message((e as Error).message)}}} onSequence={sequence=>{try{commit(s=>{s.sequence=sequence});message('New sequence template saved.')}catch(e){message((e as Error).message)}}} notify={message}/>}
   </>}
   </main>
   {sfContact&&<SalesforceQuickAdd onSaveWebsite={onSaveWebsite} key={sfContact.leadId+':'+sfContact.contactId} state={state} contactRef={sfContact} onClose={()=>setSFContact(null)} onStatus={setSFStatus} onSave={saveSFCopy}/>}
