@@ -193,5 +193,16 @@ try{
   review.status='cancelled';
   assert.equal(plan(),undefined);
  }
+ {
+  const {s,l,add,note,plan}=setup();
+  note('Buyer interested in a comparison.');
+  s.meta.workQueues={version:1,selected:'recommended',events:[],records:{[l.id]:{category:'opportunity',contactId:l.contacts[0].id,
+   attested:true,evidence:'Buyer requested a price comparison.',observedAt:'2026-12-21',at:'2026-12-21T11:00:00Z',interestBaseline:'',researchBaseline:'',fxBaseline:''}}};
+  const call=add(),mail=add('email'),row=plan();
+  assert.ok(row.opportunity);assert.equal(recoveryHold(row,call),'');assert.ok(recoveryPriority(row,call,now)<4);
+  assert.ok(recoveryHold(row,mail));assert.ok(recoveryHold(row,{...call,contactId:'other'}));
+  add('deal','2026-12-28',{origin:'opportunity'});
+  assert.ok(recoveryHold(plan(),call));
+ }
  console.log('PASS: overdue reviews, distinct callback direction, dates, scope, missing steps, protected timing and recovery ordering.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}

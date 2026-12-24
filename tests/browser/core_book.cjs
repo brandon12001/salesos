@@ -39,6 +39,9 @@ async function exercise(browser){
    c.log(s,caution,'Call','Meaningful conversation','Asked for a callback in February.',0,{contactId:caution.contacts[0].id,at:'2026-12-15T11:00:00Z'});
    add('Fictional Capital',5,{crmCheckedAt:'2026-11-12'});
    c.log(s,first,'Note','Saved note','The director passed me to treasury for the next review.',0,{at:'2026-12-17T11:00:00Z'});
+   // A referral pauses a cold introduction. Keep the explicitly agreed call available.
+   const person=first.contacts[0];
+   c.addTask(s,first,'call','Agreed treasury handover',today,{origin:'commitment',isCommitment:true,contactId:person.id,methodId:c.anyPhone(person).id});
    if(c.checkInvariants(s).length)throw Error('Check fictional data');
    localStorage.setItem(c.KEY,JSON.stringify(s));
   });
@@ -48,7 +51,7 @@ async function exercise(browser){
   const scope=page.getByRole('combobox',{name:'Company group'});
   const detail=page.getByRole('article',{name:'Company intelligence'});
   await scope.waitFor();
-  assert.equal(await page.locator('.cb-metrics strong').allTextContents().then(v=>v.join(',')),'4,1,0,0');
+  assert.equal(await page.locator('.cb-metrics strong').allTextContents().then(v=>v.join(',')),'4,1,0,1');
   await snap('plan');
   await page.getByLabel('Search companies').fill('components');
   await detail.getByText('Fictional Components',{exact:true}).waitFor();
@@ -108,6 +111,9 @@ async function exercise(browser){
   await button('Start Core Focus').click();
   await button('End Core Focus').waitFor();
   await page.locator('.focus-card').getByText(/Fictional Components/).first().waitFor();
+  const focused=(await page.locator('.focus-card').getAttribute('data-task-id'));
+  assert.equal(JSON.parse(saved).tasks.find(t=>t.id===focused).title,'Agreed treasury handover');
+  assert.ok(await page.locator('.os-pauses button').filter({hasText:'Fictional Components'}).count(),'earlier routine call stays on hold');
   await snap('focus');
   await page.locator('summary').filter({hasText:/Sales coach ·/}).click();
   await page.locator('.book-coach summary').click();

@@ -36,7 +36,7 @@ export function Opportunities({state,onOpen,onWork,onSave,copy,recovery,reviewId
   const {next,lead}=row;
   const held=next&&policy.task(next);
   const id=next?.contactId||row.contact?.id;
-  const unavailable=!id||policy.route(lead.id,id,next?.type==='callback'?'callback':'call',next||undefined);
+  const unavailable=!id||(!!next&&!row.due)||policy.route(lead.id,id,next?.type==='callback'?'callback':'call',next||undefined);
   return {...row,phone:unavailable?'':row.phone,canWork:row.canWork&&!held,gaps:held?[held,...row.gaps]:row.gaps};
  }),[state,tick,policy]),open=rows.filter(r=>!r.closed),due=open.filter(r=>r.due),gaps=open.filter(r=>r.gaps.length||r.attention.length);
  const visible=rows.filter(r=>(filter==='closed'?r.closed:!r.closed&&(filter!=='due'||r.due)&&(filter!=='needs-step'||r.gaps.length>0||r.attention.length>0))&&[r.lead.company,r.contact?.name||'',r.evidence.evidence,r.plan.nextStep].join(' ').toLowerCase().includes(search.toLowerCase()));

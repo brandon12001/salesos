@@ -89,6 +89,13 @@ function uncertainMeeting(quote:string){
 
 // This guard can withhold outreach but never makes a route eligible. Internal
 // review, logging and all original commitments remain accessible.
+// Focus already gives this buyer a progress-interest objective. Keep that single
+// named call visible when interest is recorded but no more specific step exists.
+function buyerReviewCall(row:Review,t:Task){
+ return row.opportunity&&row.lead.stage==='Prospecting'&&row.source?.label==='Opportunity evidence'&&
+  !!t.contactId&&t.contactId===row.source.contactId&&t.type==='call'&&['sequence','followup','intelligence'].includes(t.origin)&&
+  (!row.signalKind||row.signalKind==='pricing')&&!row.planned&&!row.commitments.length&&row.missingNext;
+}
 export function recoveryHold(row:Review|undefined,task:Task):string{
  if(!row||row.lead.id!==task.leadId||!outreach(task))return '';
  if(row.windowHold)return row.windowHold;
@@ -103,6 +110,7 @@ export function recoveryHold(row:Review|undefined,task:Task):string{
  if(protectedTask(task))return '';
  if(row.commitments.length)return 'A saved commitment takes priority. Check the agreement first.';
  if(row.title==='Check the original contact')return row.title;
+ if(buyerReviewCall(row,task))return '';
  const buyerStep=row.signalKind&&['referral','invitation','pricing','onboarding','payment'].includes(row.signalKind);
  if(routineTask(task)&&task.origin!=='callback_retry'&&(row.opportunity||row.planned||row.section==='revenue'||buyerStep)){
   return 'Check the buyer’s next step before continuing a routine sequence.';
@@ -115,6 +123,7 @@ export function recoveryPriority(row:Review|undefined,task:Task,now:Date):number
  if(!isDue(task,now)||recoveryHold(row,task))return 5;
  if(protectedTask(task))return 0;
  if(!row||row.lead.id!==task.leadId)return task.type==='deal'?3:4;
+ if(buyerReviewCall(row,task))return row.signalKind==='pricing'?1:2;
  if(routineTask(task)&&task.origin!=='callback_retry')return 4;
  if(row.section==='caution'||row.block)return 5;
  if(row.section==='revenue'||['Onboarding','Account Open','Successful Meeting'].includes(row.lead.stage))return 1;
