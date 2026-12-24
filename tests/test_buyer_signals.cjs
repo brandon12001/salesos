@@ -17,12 +17,14 @@ const notes = {
     'Email sent. Hard bounce.', 'Sent intro. Address rejected.', 'Email was sent. It bounced a minute later.',
   ],
   wait: [
+    'Ask them in Jan.', 'Try him again after February.',
     'She’ll get back to us.', 'Buyer will come back to me.', 'Asked to wait until Q2.',
     'Call back in February.', 'Requested January.', 'Revisit after renewal.', 'Call in the new year.',
     'Asked me to call back.', 'Hold off until next quarter.', 'Buyer will come back.', 'No calls until January.', 'Call me back in March.',
     'Asked to be called back later.', 'Asked to reconvene in the new year.',
   ],
   referral: [
+    'She handles that, call her.', 'Speak to Alex CFO.', 'Reach out to Jo from finance.',
     'Referred to treasury.', 'Pointed me to the FD.', 'Introduced us to finance.',
     'Speak to the CFO.', 'Asked for an intro to treasury.', 'Treasury handles FX.', 'Advised me to speak to Fiona.',
   ],
@@ -58,7 +60,7 @@ for (const note of [
   'Buyer criticised the application.', 'No referral to finance.', 'Did not ask for pricing.',
   'Has not opted out.', 'Email has not bounced.', 'Includes an unsubscribe link.',
   'No evidence of a signed application.', 'No contact.', 'No calls made.', 'Click here to unsubscribe.', 'I asked for a quote.', 'Call in progress.',
-  'Out of office until 12 February.', 'No more invoices this week.',
+  'The system handles payments.', 'Ask him which month.', 'Out of office until 12 February.', 'No more invoices this week.',
 ]) assert.equal(buyerSignal(note),null,note);
 
 assert.equal(buyerSignal('Agreed to compare. Later requested removal.').kind,'stop');

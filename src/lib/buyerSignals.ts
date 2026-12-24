@@ -33,6 +33,7 @@ const rules: [BuyerSignalKind, RegExp[]][] = [
   ]],
   ['wait', [
     inbound,
+    /\b(?:ask|try|ring|check with) (?:him|her|them|me|us) (?:again )?(?:in|after) (?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|the new year)\b/gi,
     /\b(?:call|contact|speak to|ring|reconnect with) (?:him|her|me|us|them) (?:back )?(?:in|after|once|when|next|around|later|from)\b/gi,
     /\b(?:call|ring|contact) (?:(?:him|her|me|us|them) (?:back )?|back )(?:on |at |for )?(?:tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,4}(?:st|nd|rd|th|am|pm)?(?=[:./ -]|$))/gi,
     /\b(?:agreed to|requested|asked for) (?:a )?(?:call|callback|follow[ -]?up|meeting) (?:in|after|once|when|next|around|later|from)\b/gi,
@@ -56,6 +57,10 @@ const rules: [BuyerSignalKind, RegExp[]][] = [
     /\b(?:accepted|postponed|rescheduled|declined|cancelled|confirmed|booked|sent|agreed to) (?:an? |the |our )?(?:calendar |meeting |revised )?(?:invite|invitation|meeting|appointment|slot)\b/gi,
   ]],
   ['referral', [
+    // Common shorthand in call notes. These are prompts to verify a handover,
+    // never an automatic person match or permission to switch recipients.
+    /\b(?:speak to|contact|talk to|ask for|reach out to) (?:[a-z][a-z'-]* ){1,2}(?:(?:from|in|the) )?(?:finance|treasury|accounts|cfo|fd|finance director)\b/gi,
+    /\bhandles (?:that|it|fx|the payments|the currency)[.,; ]{1,5}(?:please )?(?:contact|call|email|speak to) (?:her|him|them)\b/gi,
     /\b(?:referred|directed|pointed|introduced|passed) (?:me |us )?(?:on )?to\b|\b(?:introduction|intro|referral) to\b|\bput (?:me|us) in touch with\b/gi,
     /\b(?:told|advised|asked) (?:me|us) to (?:speak to|contact|talk to|get in touch with)\b/gi,
     /\b(?:speak to|contact|talk to|ask for) (?:our |the |their )?(?:treasury|fd|cfo|finance|head of finance|accounts)\b|\b(?:treasury|finance|fd|cfo) (?:team )?(?:handles?|manages?|controls?) (?:fx|currency|payments)\b/gi,
