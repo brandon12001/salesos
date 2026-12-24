@@ -1,5 +1,7 @@
 import type {Activity,Lead,State} from '../types';
 import {core} from './core';
+import {callPreparation} from './callPreparation';
+import {validHedgeEvidence} from './hedgingEvidence';
 import {touch} from './bookCoverage';
 import {ukCallDate} from './callLogImport';
 import {industryForLead,industryOptions} from './industryFocus';
@@ -8,7 +10,7 @@ import {validFxPair} from './bookQuality';
 import {MIN_SAMPLE} from './intelligence/analytics';
 import {DAY,validDate} from './intelligence/evidence';
 
-export type Breakdown='industry'|'opening'|'afterMiss';
+export type Breakdown='industry'|'opening'|'afterMiss'|'hedging';
 export type OutcomeWindow=14|30|90;
 export type Outcomes={
  label:string; companies:number; conversations:number; bookings:number; onboarding:number; trades:number;
@@ -20,11 +22,11 @@ const channels={call:'Call',email:'Email',linkedin:'LinkedIn'};
 const shift=(day:string,n:number)=>new Date(Date.parse(day+'T00:00Z')+n*DAY).toISOString().slice(0,10);
 const blank=(label:string):Outcomes=>({label,companies:0,conversations:0,bookings:0,onboarding:0,trades:0,priced:0,annualEstimate:null});
 const metrics:[Metric,string][]=[['trades','first trades'],['onboarding','onboarding starts'],['bookings','bookings'],['conversations','substantive calls']];
-const flagged=(value:object)=>{
+export const flagged=(value:object)=>{
  const item=value as {demo?:boolean;synthetic?:boolean;source?:string};
  return item.demo===true||item.synthetic===true||['demo','synthetic'].includes(item.source||'');
 };
-function example(l:Lead){
+export function example(l:Lead){
  // Settings can add these two demo records to a real workspace without marking the entire workspace as a demo.
  return flagged(l)||l.contacts.some(c=>c.methods.some(m=>m.kind==='email'&&
   ['alex@northstar.example','jordan@meridian.example'].includes(m.value.toLowerCase())));
@@ -32,7 +34,7 @@ function example(l:Lead){
 
 // Keep enterprise groups distinct. Withhold duplicate identities instead of
 // attributing outcomes or exposure from one record to an uncertain match.
-function conflicts(leads:Lead[]){
+export function conflicts(leads:Lead[]){
  const seen=new Map<string,string>(),excluded=new Set<string>();
  function register(key:string,id:string){
   const other=seen.get(key);
@@ -76,6 +78,16 @@ function estimate(s:State,l:Lead):number|null{
  return Number.isFinite(amount)&&amount>0?amount:null;
 }
 
+// Restrict this comparison to information on file at the first touch.
+// Later FX discovery or backfilled reports can reflect the outcome itself.
+function hedgingAtOpening(s:State,l:Lead,first:Event){
+ const saved=callPreparation(s,l),hedge=saved?.hedging;
+ if(!saved?.importedAt||!/^\d{4}-\d\d-\d\dT/.test(saved.importedAt)||
+    !validDate(saved.importedAt.slice(0,10))||!(Date.parse(saved.importedAt)<=first.at)||
+    !validHedgeEvidence(hedge)||hedge.date>first.day||hedge.status==='unclear')return 'Unclassified';
+ return {yes:'Company reported',no:'Explicitly no',group:'Group only',natural:'Natural offset'}[hedge.status];
+}
+
 function history(s:State,now:Date){
  const tasks=new Map(s.tasks.map(t=>[t.id,t]));
  const seen=new Set<string>(),completed=new Set<string>(),groups=new Map<string,Event[]>();
@@ -105,7 +117,7 @@ function history(s:State,now:Date){
  }
  return groups;
 }
-function advance(a:Activity){
+export function advance(a:Activity){
  const to=core.STAGES.indexOf(a.newStage||''),from=core.STAGES.indexOf(a.oldStage||'');
  return to>0&&(!a.oldStage||(from>=0&&to>from));
 }
@@ -136,7 +148,8 @@ export function revenueIntelligence(s:State,now:Date,days:OutcomeWindow=30,by:Br
   if(entry.day<start)continue;
   if(entry.day>end){maturing++;continue}
   if(log.some(e=>e.stage&&e.at<entry.at)){prior++;continue}
-  const label=by==='industry'?labels.get(industryForLead(s,lead))||'Unclassified':entry.channel!;
+  const label=by==='industry'?labels.get(industryForLead(s,lead))||'Unclassified':
+   by==='hedging'?hedgingAtOpening(s,lead,first):entry.channel!;
   const group=groups.get(label)||blank(label);
   groups.set(label,group);
   const until=shift(entry.day,days),within=log.filter(e=>e.at>=entry.at&&e.day<until);
@@ -157,7 +170,7 @@ export function revenueIntelligence(s:State,now:Date,days:OutcomeWindow=30,by:Br
 
 // Conservative separation screen using Wilson bounds. Descriptive only.
 // Both groups need adequate company counts. Never optimise on a single deal.
-function bound(wins:number,n:number,sign:number){
+export function bound(wins:number,n:number,sign:number){
  const p=wins/n,z=1.96;
  return (p+z*z/(2*n)+sign*z*Math.sqrt((p*(1-p)+z*z/(4*n))/n))/(1+z*z/n);
 }
@@ -168,7 +181,8 @@ function comparison(rows:Outcomes[],by:Breakdown){
   const sorted=groups.slice().sort((a,b)=>b[metric]/b.companies-a[metric]/a.companies);
   const first=sorted[0],next=sorted[1];
   if(first[metric]<3||bound(first[metric],first.companies,-1)<=Math.max(...sorted.slice(1).map(r=>bound(r[metric],r.companies,1))))continue;
-  const action=by==='industry'?'Review the buyer needs in this industry before choosing similar companies.':
+  const action=by==='hedging'?'Check whether similar companies have the same needs before prioritising them.':
+   by==='industry'?'Review the buyer needs in this industry before choosing similar companies.':
    by==='opening'?'Test that opening channel with a comparable group of eligible companies.':
    'Test that follow-up channel where the buyer’s instructions and cadence allow it.';
   return first.label+' recorded '+label+' at '+first[metric]+' of '+first.companies+' companies, compared with '+

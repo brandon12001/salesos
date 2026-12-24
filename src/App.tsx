@@ -5,6 +5,7 @@ import {outreachPolicy} from './lib/outreach';
 import {decideCheck,recordOwner} from './lib/outreachReview';
 import {Outreach} from './components/Outreach';
 import {DailyResearch,useDailyFeed} from './components/DailyResearch';
+import {recordDiscussion,type Ticket} from './lib/weeklyLearning';
 import {Core500} from './components/Core500';
 import {callableTopUpPlan,topUpCallableProspects} from './lib/callableTopUp';
 import {SeniorContacts} from './components/SeniorContacts';
@@ -62,7 +63,7 @@ import {prepareAction,recordActiveClearance,recordDecision,rejectRecommendation,
 import {endSession,startSession} from './lib/intelligence/session';
 import type {Recommendation} from './lib/intelligence/types';
 type Tab='ownership'|'core500'|'recovery'|'emailMode'|'emailBatch'|'friday'|'focus'|'opportunities'|'prospects'|'research'|'reserve'|'dupes'|'pipeline'|'tasks'|'resolution'|'insights'|'value'|'settings'|'history'|'salesforceContacts';
-type Modal={task:Task;preset:string;recommendation?:Recommendation;friday?:FridayCall}|null;
+type Modal={task:Task;preset:string;recommendation?:Recommendation;friday?:FridayCall;ticket?:Ticket}|null;
 function actionTask(s:State,preview:Task,now:Date,recommendation?:Recommendation,friday?:FridayCall):Task {
  if(friday)return prepareFridayCall(s,friday,now);
  const task=recommendation?prepareAction(s,recommendation,now):core.getTask(s,preview.id);
@@ -162,7 +163,7 @@ function Workspace({user}:{user?:User}){
  const saveSFCopy:SaveContactCopy=(ref,fields,expected)=>{try{return {contact:commit(s=>saveQuickAddDetails(s,ref,fields,expected),{replenish:false})}}catch(e){return {error:(e as Error).message}}};
  const updateState=useCallback((updated:State)=>{const parsed=core.normalize(updated);if(!parsed)throw new Error('Incompatible backup');if(engine)engine.change(parsed);else persistLocal(parsed);fullRef.current=parsed;stateRef.current=workingBook(parsed);setState(parsed);setFeedback(null);setTrail(emptyTrail());setPostModal(null);setSFContact(null);setQueueLead(null);setHistoryScope(undefined);setTab('focus');message('SalesOS database restored.')},[message,engine]);
  const copy=useCallback(async(value:string)=>{try{await navigator.clipboard.writeText(value);message('Copied — paste into Teams, Outlook or your browser.')}catch{message('Clipboard not available here. Select and copy manually.')}},[message]);
- const doTask=useCallback((t:Task,preset='complete',recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall)=>{
+ const doTask=useCallback((t:Task,preset='complete',recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall,ticket?:Ticket)=>{
    if(friday && !fridayDate(new Date())){exitFriday();return}
    if(t.origin==='email_merge'){setTab('emailBatch');setMenu(false);return}
    const blocked=policy.task(t)||(preset==='no_answer_email'&&t.leadId&&policy.route(t.leadId,emailPreview?.contactId||t.contactId||'','email'));
@@ -207,7 +208,7 @@ function Workspace({user}:{user?:User}){
    if(preset==='complete'&&!['call','callback','deal','meeting','research'].includes(t.type)){
      try{const saved=commit(s=>{const before=structuredClone(s),task=actionTask(s,t,new Date(),recommendation,friday);const r=core.completeTask(s,task,{outcome:t.type==='email'?'Email sent (manually confirmed)':'Completed (manually confirmed)'});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,t.origin==='post_call');message('');}catch(err){message((err as Error).message)}return;
    }
-   setModal({task:t,preset:preset==='complete'&&['call','callback'].includes(t.type)?'connected':preset,recommendation,friday});
+   setModal({task:t,preset:preset==='complete'&&['call','callback'].includes(t.type)?'connected':preset,recommendation,friday,ticket});
  },[commit,message,completeView,exitFriday,policy]);
  const submitTask=(f:TaskForm,disposition:'stay'|'next'):string|void=>{
   if(!modal)return 'Task missing.';let response:any;
@@ -219,6 +220,7 @@ function Workspace({user}:{user?:User}){
     else if(t.type==='research')result=core.resolveContact(s,t,{mode:f.repairMode,contactId:t.contactId,kind:'mobile',value:f.repairPhone,name:f.repairName,title:f.repairTitle,email:f.repairEmail,nextDate:f.date,notes:f.notes});
     else result=core.completeTask(s,t,{notes:f.notes,newStage:f.newStage,nextDate:f.date,nextTime:f.time});
     if(!result.error&&['call','callback'].includes(t.type)&&['positive_response','meeting_booked'].includes(f.outcome))captureCallOpportunity(s,t,f.outcome==='positive_response'?f.opportunityEvidence:f.notes||'Buyer agreed to a meeting on '+f.date,f.opportunityNextStep||'',new Date());
+    if(!result.error&&modal.ticket&&!modal.friday)recordDiscussion(s,before,modal.task,t,modal.ticket,f.outcome==='positive_response',new Date());
     if(!result.error&&modal.recommendation)recordDecision(s,before,modal.recommendation,t,new Date());if(!result.error&&!modal.friday&&['call','callback'].includes(t.type)&&selectedQueue(s)!=='best')replenishCallSupply(s,new Date(),false,policy.route);return {...result,task:structuredClone(t),activityId:activityForTask(s,t)?.id};
   },{feedback:true,replenish:!modal.friday});}catch(e){return (e as Error).message}
   if(response?.error)return response.error;if(['call','callback'].includes(modal.task.type))setMissedId(f.outcome==='no_answer'?response.activityId||'':'');if(!modal.friday||disposition==='stay')completeView(modal.task,response,disposition==='stay');setModal(null);message('');
@@ -300,7 +302,7 @@ function Workspace({user}:{user?:User}){
     onArchive={id=>editOwnership(s=>archiveCompany(s,id))}
     onRestore={id=>editOwnership(s=>restoreCompany(s,id))}
     onApply={(rows,count)=>editOwnership(s=>{applyBook(s,rows,count)})}/>}
-   {currentTab==='core500'&&<Core500 state={state} onFocus={()=>{currentRecommended();setCoreSession(true);openTab('focus')}}
+   {currentTab==='core500'&&<Core500 state={state} saveLearning={edit=>{commit(edit,{replenish:false})}} onFocus={()=>{currentRecommended();setCoreSession(true);openTab('focus')}}
      onOpen={openProspect} onEvidence={setEvidenceLead} onFX={setFxLead} onQueue={l=>setQueueLead(l.id)}
      onReview={id=>{setReviewId(id);openTab('recovery')}}/>}
    {currentTab==='emailMode'&&<EmailMode state={state} syncStatus={workspace?.snapshot.unsavedDocument?'error':syncStatus||'local'} mutate={fn=>{

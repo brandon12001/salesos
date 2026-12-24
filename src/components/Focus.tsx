@@ -1,5 +1,7 @@
 import {useOutreach,PausedWork} from './Outreach';
 import {prioritize} from '../lib/outreach';
+import {callLearning,timingHint} from '../lib/callLearning';
+import {focusQuestion,routineQuestion,type Ticket} from '../lib/weeklyLearning';
 import {adaptivePlan,adaptiveOrder} from '../lib/adaptivePlan';
 import {AdaptiveHint} from './AdaptivePlan';
 import {BookCoach} from './BookCoach';
@@ -45,7 +47,7 @@ import {CompanyIdentity} from './CompanyIdentity';
 import type {SaveWebsite} from '../lib/companyResearch';
 import type {ExecutionFeedback} from '../lib/executionFeedback';
 import type {SyncStatus} from '../lib/autosave';
-export type OpenTask=(task:Task,action?:string,recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall)=>void;
+export type OpenTask=(task:Task,action?:string,recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall,ticket?:Ticket)=>void;
 type Props={coreSession:boolean;stopCore:()=>void;fridayOptions?:FridayOptions;missedOffer?:ReactNode;taskDraft?:(task:Task,friday?:FridayCall)=>ReactNode;onActivateBestReserve:(preview:BestReserveCall,startCall?:boolean)=>void;onWorkQueue:(q:QueueSelection)=>void;onQueueReview:(l:Lead)=>void;onSaveDescription:(id:string,value:string,expected:string)=>string|void;onSaveWebsite:SaveWebsite;feedback:ExecutionFeedback|null;syncStatus:SyncStatus|'local';feedbackStatus:SyncStatus|'local';onSalesforceQuickAdd:(lead:Lead,contact:Contact)=>void;onSalesforceQueue:(lead:Lead,contact:Contact)=>void;syncIndicator?:ReactNode;state:State;onAction:OpenTask;onToggleMenu:()=>void;onTab:(tab:string,reviewId?:string)=>void;copy:(s:string)=>void;onFX:(l:Lead)=>void;onEvidence:(l:Lead)=>void;onFeedback:(r:Recommendation,reason:FeedbackReason)=>boolean;onStartSession:(duration:30|45|60)=>void;onEndSession:()=>void;onColdCallMode:(enabled:boolean)=>void;onRefillCalls:()=>void;onImportCallLog:(rows:PhoneCallRow[],selections:ImportSelection)=>string|void;onIndustryChange:(enabled:boolean,category:string)=>void;onIndustryReserve:()=>void;trail:FocusTrail;onRecommendedViewed:(t:Task)=>void;onPrevious:()=>void;onNext:(candidate?:Task|null)=>void;onReturnRecommended:()=>void;onRecent:(index:number)=>void;onViewTask:(task:Task)=>void;onSaveActivity:(id:string,patch:ActivityFields,expected:string)=>string|void;onTaskNote:(t:Task,notes:string)=>string|void;onReadiness:(l:Lead)=>void;onHistory:(l:Lead)=>void;onPostAction:(kind:PostAction,l:Lead,c:Contact|null,a?:Activity)=>void;draftScope?:string};
 export function Focus({coreSession,stopCore,fridayOptions,missedOffer,taskDraft,onActivateBestReserve,onWorkQueue,onQueueReview,onSaveDescription,onSaveWebsite,feedback,feedbackStatus,syncStatus,onSalesforceQuickAdd,onSalesforceQueue,syncIndicator,state,onAction:performAction,onToggleMenu,onTab,copy,onFX,onEvidence,onFeedback,onStartSession,onEndSession,onColdCallMode,onRefillCalls,onImportCallLog,onIndustryChange,onIndustryReserve,trail,onRecommendedViewed,onPrevious,onNext,onReturnRecommended,onRecent,onViewTask,onSaveActivity,onTaskNote,onReadiness,onHistory,onPostAction,draftScope}:Props){
  const {policy}=useOutreach();
@@ -160,11 +162,18 @@ export function Focus({coreSession,stopCore,fridayOptions,missedOffer,taskDraft,
  // Friday eligibility includes supplemental and reserve previews. App validates
  // the exact Friday route again on copy and before committing any outcome.
  const actionable=friday ? !!fridayCall&&!policy.task(fridayCall.task) : !!t&&!review&&!policy.task(t)&&core.isEligibleTask(state,t)&&!taskRestriction(state,t,now,false,enabled)&&(!enabled||!!shown);
+ // One prompt in the existing question slot. A saved call from this screen
+ // is the only way to record a discussion in a weekly test.
+ const routine=!inFridayMode&&actionable&&!!phone&&l&&t&&c&&c.id===t.contactId&&!purpose&&!repair&&
+  conversation?.summary.kind!=='spoken'&&(!enabled||shown?.rule==='establish-relevance')&&routineQuestion(state,l,t);
+ const strategy=routine&&l&&t?focusQuestion(state,l,t,now):null;
+ const timing=useMemo(()=>!inFridayMode?callLearning(state,now):null,[state,now,inFridayMode]);
+ const roleTip=routine&&timing&&l&&c?timingHint(timing,l.id,c.id):'';
  const copyPhone=()=>friday ? friday.copy() : copy(phone);
  const onAction=(task:Task,action:string,draft?:OutlookDraft)=>{
   if(!actionable)return;
   if(friday && action==='snooze'){friday.skip();return}
-  performAction(task,action,enabled?shown||undefined:undefined,draft,fridayCall);
+  performAction(task,action,enabled?shown||undefined:undefined,draft,fridayCall,strategy?.ticket);
  };
  const qi=queue.findIndex(task=>task.id===t?.id),next=qi>=0?queue[qi+1]||null:recommendedTask;
  const scopedHistory=scoped?trail.entries.map((_,i)=>i).filter(inSessionHistory):[];
@@ -278,15 +287,16 @@ export function Focus({coreSession,stopCore,fridayOptions,missedOffer,taskDraft,
     {best&&bestFit&&!review&&<p className="best-lead-reason">{BEST_LEAD_REASONS[bestFit]}{l?.opportunityScore!=null?' · Research score '+l.opportunityScore+'/100':''}</p>}
     {outsidePromise&&<p className="commitment-outside">Protected commitment outside today's focus</p>}
     {!historyBelow && previousCall}
-    {l&&!review&&<ResearchCard state={state} key={'daily:'+l.id+':'+c?.id} lead={l} now={now} compact contactId={c?.id} question={!!coldResearch&&!purpose&&!repair&&!t.isCommitment&&t.type==='call'&&l.stage==='Prospecting'&&!l.lastMeaningfulAt}/>}
+    {l&&!review&&<ResearchCard state={state} key={'daily:'+l.id+':'+c?.id} lead={l} now={now} compact contactId={c?.id} question={!strategy?.text&&!!coldResearch&&!purpose&&!repair&&!t.isCommitment&&t.type==='call'&&l.stage==='Prospecting'&&!l.lastMeaningfulAt}/>}
     {l&&<CompanyIdentity showQuestion={false} compact={!!coldResearch || (review && t.type==='call')} progress={coldResearch ? success : undefined} brief={brief} key={'identity:'+l.id} state={state} lead={l} onSave={onSaveDescription}/>}
 
     {!review&&<section className="focus-purpose">
      {reason && (!coldResearch || (reason !== objective && reason !== l?.businessDescription?.trim())) && <div><span className="micro-label">WHY THIS MATTERS</span><p>{reason}</p></div>}
-     <div><span className="micro-label">{coldResearch?'ASK ON THE CALL':'YOUR OBJECTIVE'}</span><p>{objective}</p></div>
+     <div><span className="micro-label">{strategy?.text?(strategy.ticket?.arm==='test'?'WEEKLY TEST':'SAVED QUESTION'):coldResearch?'ASK ON THE CALL':'YOUR OBJECTIVE'}</span><p>{strategy?.text||objective}</p>
+      {strategy?.text&&objective!==strategy.text&&<details className="hint"><summary>Original question</summary>{objective}</details>}</div>
      {!coldResearch&&success&&<div><span className="micro-label">WHAT COUNTS AS PROGRESS</span><p>{success}</p></div>}
     </section>}
-    {!friday&&!review&&t&&<AdaptiveHint plan={plan} task={t}/>}
+    {!friday&&!review&&t&&<AdaptiveHint plan={plan} task={t} roleTip={roleTip}/>}
     {book&&l&&!review&&<details className="industry-pitch">
      <summary>Sales coach · {book.byLead.get(l.id)?.why}</summary>
      <BookCoach state={state} lead={l} now={now} review={book.byLead.get(l.id)?.review}/>

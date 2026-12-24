@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import type {Lead,State} from '../types';
 import {BOOK_TARGET,coreBook,type BookRow,type CoreBook} from '../lib/coreBook';
 import type {BookCoverage} from '../lib/bookCoverage';
@@ -11,7 +11,11 @@ import {BookCoach} from './BookCoach';
 import {Icon} from './UI';
 import './Core500.css';
 
+import type {SaveLearning} from '../lib/weeklyLearning';
+const WeeklyReview=lazy(()=>import('./WeeklyReview'));
+
 type Props={
+ saveLearning:SaveLearning;
  state:State; onFocus:()=>void; onOpen:(id:string)=>void; onReview:(id:string)=>void;
  onEvidence:(l:Lead)=>void; onFX:(l:Lead)=>void; onQueue:(l:Lead)=>void;
 };
@@ -139,9 +143,10 @@ function Details({row:r,props,now,plan}:{row:BookRow;props:Props;now:Date;plan:C
 
 const pageSize=16;
 export function Core500(props:Props){
- const [now,setNow]=useState(()=>new Date());
+ const [tick,setTick]=useState(0);
+ const now=useMemo(()=>new Date(),[props.state,tick]);
  useEffect(()=>{
-  const sync=()=>setNow(new Date()),timer=setInterval(sync,30000);
+  const sync=()=>setTick(t=>t+1),timer=setInterval(sync,30000);
   window.addEventListener('focus',sync);
   return ()=>{clearInterval(timer);window.removeEventListener('focus',sync)};
  },[]);
@@ -168,9 +173,9 @@ export function Core500(props:Props){
    {metric('All three logged','complete',allThree,book.missingTouches+' channel gaps')}
    {metric('Commitments due','due',book.due.length,'Across the whole book')}
   </div>
-  <div className="cb-tabs">{[['plan','Weekly plan'],['data','Database intelligence'],['results','Conversion'],['compare','Compare names']].map(([k,name])=>
+  <div className="cb-tabs">{[['plan','Weekly plan'],['data','Database intelligence'],['results','Conversion'],['learning','Weekly review'],['compare','Compare names']].map(([k,name])=>
    <button key={k} aria-pressed={view===k} onClick={()=>setView(k)}>{name}</button>)}</div>
-  {view==='compare'?<BookCompare rows={book.rows} onOpen={props.onOpen}/>:view==='results'?<><RevenueIntelligence state={props.state} now={now}/><Results coverage={coverage}/></>:view==='data'?<><PausedWork state={props.state}/><ResearchOverview state={props.state} now={now} select={key=>{
+  {view==='learning'?<Suspense fallback={<p>Opening your weekly review…</p>}><WeeklyReview state={props.state} now={now} save={props.saveLearning}/></Suspense>:view==='compare'?<BookCompare rows={book.rows} onOpen={props.onOpen}/>:view==='results'?<><RevenueIntelligence state={props.state} now={now}/><Results coverage={coverage}/></>:view==='data'?<><PausedWork state={props.state}/><ResearchOverview state={props.state} now={now} select={key=>{
     choose('all');setPage(Math.max(0,Math.floor(book.rows.findIndex(r=>r.lead.id===key)/pageSize)));setId(key);
    }}/><Intelligence book={book} choose={choose}/></>:<>
    <section className="cb-panel cb-plan">
