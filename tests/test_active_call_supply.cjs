@@ -24,6 +24,24 @@ try{
   (s,l,t)=>s.activities.splice(s.activities.findIndex(a=>a.type==='Call'),1),
  ]){const test=base(),l=prospect(test),t=test.tasks.find(t=>t.type==='email');change(test,l,t);assert.equal(lib.activeCallSupplyPlan(test,now).add.length,0,String(change))}
  console.log('PASS: warm outcomes, future promises/calls, timed/manual work, two-business-day cadence, three-attempt cap, status/hold/clearance/contact restrictions and never-called people stay excluded');
+ {
+  const s=base();s.settings.callGoal=2;
+  const held=prospect(s,false),buyer=prospect(s,false),waiting=prospect(s);
+  const callback=core.scheduleCallback(s,buyer,date,'08:30','Fictional callback',buyer.contacts[0].id);
+  const check=(lead,_contact,_type,t)=>lead===held.id||lead===buyer.id&&t?.id!==callback.id?'Check first':'';
+  const before=clone(s.tasks);
+  const plan=lib.activeCallSupplyPlan(s,now,check);
+  assert.equal(plan.available,1);
+  assert.deepEqual(clone(plan.add.map(c=>c.lead.id)),[waiting.id]);
+  assert.equal(lib.replenishActiveCallSupply(s,now,check).added,1);
+  assert.deepEqual(clone(s.tasks.slice(0,before.length)),before);
+  const pending=clone(s.tasks),pause=()=> 'Pending review';
+  const refill=lib.replenishActiveCallSupply(s,now,pause);
+  assert.equal(refill.available,0,'paused supplemental should not count as available');
+  assert.equal(refill.cancelled,0,'a temporary hold should not cancel supplemental tasks');
+  assert.deepEqual(clone(s.tasks),pending);
+ }
+ console.log('PASS: scoped supply counts, held supplements left pending and the exact callback protected');
  const duplicate=base(),a=prospect(duplicate),b=prospect(duplicate);b.contacts[0].methods.find(m=>m.kind==='mobile').value=a.contacts[0].methods.find(m=>m.kind==='mobile').value;assert.equal(lib.replenishActiveCallSupply(duplicate,now).added,1,'shared number only once');
  const stale=base(),l=prospect(stale);lib.replenishActiveCallSupply(stale,now);const t=stale.tasks.find(lib.isSupplyCall);core.scheduleCallback(stale,l,'2027-01-07','09:00','Fictional promise',l.contacts[0].id);assert.throws(()=>lib.assertSupplyCallCurrent(stale,t,now),/no longer appropriate/);lib.replenishActiveCallSupply(stale,now);assert.equal(t.status,'cancelled');assert.equal(stale.tasks.find(t=>t.type==='callback').dueAt,'2027-01-07');
  const filters=base();prospect(filters);lib.replenishActiveCallSupply(filters,now);filters.meta.workQueues={version:1,selected:'gold',records:{},events:[]};assert.equal(lib.activeCallSupplyPlan(filters,now).stale.length,0,'view filter does not cancel calls');filters.settings.coldCallMode=0;assert.equal(lib.replenishActiveCallSupply(filters,now).added,0);

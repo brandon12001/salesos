@@ -5,9 +5,10 @@ let idx=0;const sandbox={module:{exports:{}},console,Date:FixedDate,crypto:{rand
 vm.runInNewContext(fs.readFileSync('public/legacy/core.js','utf8'),sandbox);
 const core=sandbox.module.exports;global.window={SalesCore:core};
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'salesos-kpi-first-'));
-const compiled=cp.spawnSync(process.execPath,['node_modules/typescript/bin/tsc','--target','es2022','--module','commonjs','--strict','--skipLibCheck','--outDir',dir,'--rootDir','src','src/lib/kpiFirst.ts','src/lib/workQueues.ts'],{encoding:'utf8'});
+const compiled=cp.spawnSync(process.execPath,['node_modules/typescript/bin/tsc','--target','es2022','--module','commonjs','--strict','--skipLibCheck','--outDir',dir,'--rootDir','src','src/lib/kpiFirst.ts','src/lib/workQueues.ts','src/lib/outreach.ts'],{encoding:'utf8'});
 if(compiled.status)throw Error(compiled.stdout||compiled.stderr);
 const k=require(path.join(dir,'lib/kpiFirst.js')),q=require(path.join(dir,'lib/workQueues.js'));
+const {outreachPolicy}=require(path.join(dir,'lib/outreach.js'));
 const now=new Date(at),today='2026-11-23',clone=v=>JSON.parse(JSON.stringify(v));
 function base(){
  const s=core.newState();s.settings.kpiFirstMode=1;s.settings.intelligenceMode=2;s.settings.coldCallMode=1;s.settings.reserveAutoActivate=0;return s;
@@ -79,6 +80,60 @@ try{
  assert.equal(reserve.settings.reserveAutoActivate,0,'no unrelated auto-replenishment setting change');
  const capped=base();capped.settings.reserveActiveCap=1;company(capped,'Fictional Cap Active Ltd');const capReserve=company(capped,'Fictional Cap Reserve Ltd',{leadPool:'reserve',opportunityScore:90});assert.equal(k.replenishCallSupply(capped,now,true).activated,0,'existing active-prospect cap cannot be bypassed');assert.equal(capReserve.leadPool,'reserve');
  console.log('PASS: bounded reserve refill; holds, stale clearance, unscored, email-only and opt-outs remain excluded; no invented dials');
+ {
+  const s=base(),l=company(s,'Fictional Held Primary Ltd',{leadPool:'reserve'});
+  const primary=l.contacts[0],second=core.addContact(s,l,{name:'Fictional CFO',title:'CFO',mobile:'07700900456',email:'cfo@example.invalid'});
+  second.roleStatus='decision_maker';
+  l.primaryContactId=primary.id;
+  const warning={kind:'warning',contactId:primary.id,date:today,fact:'Check current employment.',url:'https://fictional.example/people'};
+  const row={lead_id:l.id,company:l.company,company_number:'',checked_on:today,people_checked_on:today,items:[warning]};
+  const guard=outreachPolicy(s,{status:'ready',rows:new Map([[l.id,row]])},now).route;
+  const before=clone(s);
+  assert.equal(guard(l.id,second.id,'call'),'');
+  assert.equal(k.reserveStepAllowed(s,l,now,guard),false,'guard exact primary even when the second person is clear');
+  assert.equal(k.reserveCallCandidates(s,now,undefined,guard).length,0);
+  assert.equal(k.replenishCallSupply(s,now,true,guard).activated,0);
+  assert.deepEqual(clone(s),before,'guarded preview and refill leave records unchanged');
+  l.primaryContactId=second.id;
+  s.sequence=[{type:'email',title:'Intro',delay:0}];
+  assert.equal(k.reserveStepAllowed(s,l,now,guard),true,'ordinary replenishment can start with a permitted email');
+  assert.equal(k.reserveStepAllowed(s,l,now,(_l,_c,type,t)=>t?.type===type&&type==='email'?'Email paused':''),false);
+  assert.equal(k.reserveCallCandidates(s,now,undefined,guard).length,0,'email-first is not a callable refill');
+  s.sequence=[{type:'call',title:'Intro',delay:0}];
+  const expected=k.readyReserveCall(s,l,now,guard);
+  assert.equal(expected.contactId,second.id);
+  assert.equal(k.replenishCallSupply(s,now,true,guard).activated,1);
+  assert.equal(s.tasks[0].contactId,second.id);
+  assert.equal(s.tasks[0].methodId,expected.methodId);
+ }
+ {
+  const s=base(),held=company(s,'Fictional Restricted Ltd'),buyer=company(s,'Fictional Buyer Ltd');
+  core.log(s,held,'Call','Meaningful conversation','Do not contact me again.',0,{contactId:held.contacts[0].id,at});
+  const callback=core.scheduleCallback(s,buyer,today,'09:00','Agreed callback',buyer.contacts[0].id);
+  const p=outreachPolicy(s,{status:'local',rows:new Map()},now);
+  const before=clone(s);
+  assert.deepEqual(clone(k.callableDueTasks(s,now,p.route).map(t=>t.id)),[callback.id]);
+  assert.equal(k.replenishCallSupply(s,now,false,p.route).available,1,'blocked calls cannot mask a shortage');
+  assert.deepEqual(clone(s),before,'held work and commitments are preserved');
+ }
+ console.log('PASS: exact first sequence contact and method, email-first exclusion, scoped holds and promised callback count');
+ for(const intelligent of [0,1]){
+  const s=base();
+  Object.assign(s.settings,{reserveAutoActivate:1,reserveIntelligentRefill:intelligent,reserveSupplyFloor:1,reserveActivationBatch:1});
+  const active=company(s,'Fictional Paused Active Ltd');
+  const held=company(s,'Fictional Paused Reserve Ltd',{leadPool:'reserve',opportunityScore:95});
+  const ready=company(s,'Fictional Eligible Reserve Ltd',{leadPool:'reserve'});
+  const paused=s.tasks.find(t=>t.leadId===active.id);
+  const rows=new Map([active,held].map(l=>[l.id,{lead_id:l.id,company:l.company,company_number:'',checked_on:today,
+   items:[{kind:'warning',date:today,fact:'Check current employment.',contactId:l.contacts[0].id,url:'https://fictional.example/people'}]}]));
+  const p=outreachPolicy(s,{status:'ready',rows},now);
+  const result=core.autoReplenishReserve(s,l=>k.reserveStepAllowed(s,l,now,p.route),t=>!p.task(t));
+  assert.equal(result.activated,1,'a held call cannot satisfy the floor');
+  assert.equal(ready.leadPool,'active');
+  assert.equal(held.leadPool,'reserve','held highest score must be skipped');
+  assert.equal(paused.status,'pending');
+ }
+ console.log('PASS: legacy and intelligent reserve replenishment honour exact route and task holds');
  const full=base();company(full,'Fictional Complete Ltd');const high=company(full,'Fictional Waiting Reserve Ltd',{leadPool:'reserve',opportunityScore:90});for(let i=0;i<100;i++)dial(full,i);assert.equal(k.replenishCallSupply(full,now,true).activated,0,'no KPI supply activation after target');assert.equal(high.leadPool,'reserve');
  console.log('PASS: completion stops KPI replenishment and preserves acquisition states');
  const manual=base(),ml=company(manual,'Fictional Manual Calling Ltd'),mc=ml.contacts[0];const emailTask=core.addTask(manual,ml,'email','Routine manual email',today,{contactId:mc.id});const keep=core.scheduleCallback(manual,ml,today,'09:00','Protected manual callback',mc.id);const original=clone(manual);

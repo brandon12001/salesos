@@ -1,0 +1,14 @@
+.os-contact,.os-pauses { display:grid; gap:8px; min-width:0; color:#d4deef; font-size:13px; text-align:left; overflow-wrap:anywhere; }
+.os-contact { padding:13px; border-radius:12px; border:1px solid #304762; background:#101e30; }
+.os-contact summary,.os-pauses summary { color:#b7d9ef; cursor:pointer; }
+.os-contact small { display:block; font-size:12px; color:#aec7df; }
+.os-heading,.os-pauses button { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:6px; }
+.os-heading b,.os-person strong { color:#8ee6c9; }
+.os-person,.os-evidence { margin-top:8px; padding-top:8px; display:grid; gap:6px; border-top:1px solid #32475f; }
+.os-flag,.os-pauses { background:#28231f; color:#ffdaac; padding:9px 12px; border-radius:9px; line-height:1.45; font-size:13px; }
+.os-flag a { color:#9bd5ff; text-decoration:underline; }
+.os-pauses { margin:6px 0; display:block; }
+.os-pauses summary { color:#ffd5a0; font-weight:650; }
+.os-pauses button { margin-top:6px; padding:9px; border:1px solid #544838; border-radius:8px; background:#171f2b; color:#d7e0ee; width:100%; text-align:left; font-size:13px; }
+.os-evidence textarea { width:100%; min-height:65px; margin-top:5px; color:white; background:#101c2e; border:1px solid #47617b; border-radius:7px; padding:8px; }
+.os-contact .text-toggle { justify-self:start; text-align:left; }

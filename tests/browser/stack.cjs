@@ -17,6 +17,7 @@ async function start(){
  docker(['up','-d','auth','rest']);
  await poll(async()=> (await fetch('http://127.0.0.1:55429/health')).ok);
  sql("create or replace function auth.uid() returns uuid language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claim.sub',true),''),nullif(current_setting('request.jwt.claims',true),'')::json->>'sub')::uuid$$;\n"+fs.readFileSync(path.join(root,'db/001_salesos_snapshot.sql'),'utf8')+'\n'+fs.readFileSync(path.join(root,'db/002_cloud_autosave.sql'),'utf8'));
+ sql(fs.readFileSync(path.join(root,'db/003_daily_research.sql'),'utf8'));
  for(const file of fs.readdirSync(path.join(root,'supabase/migrations')).filter(f=>f.endsWith('.sql')).sort())sql(fs.readFileSync(path.join(root,'supabase/migrations',file),'utf8'));
  sql("notify pgrst, 'reload schema';");
  const proxy=http.createServer((req,res)=>{

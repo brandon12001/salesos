@@ -1,0 +1,4 @@
+.adaptive-hint { color:#b7cade; font-size:13px; line-height:1.45; text-align:left; overflow-wrap:anywhere; }
+.adaptive-hint summary { color:#a4ded3; cursor:pointer; font-weight:600; }
+.adaptive-hint[open] { border-left:2px solid #3b887d; padding-left:12px; }
+.adaptive-hint div { margin-top:6px; }

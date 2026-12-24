@@ -1,3 +1,4 @@
+import {useOutreach} from './Outreach';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {FridayCall} from '../lib/fridayCalls';
 import type {State,Task} from '../types';
@@ -7,8 +8,10 @@ import './OutlookDraft.css';
 type CallEmailProps={state:State;task:Task;now:Date;friday?:FridayCall;disabled?:boolean;onClick:(draft:OutlookDraft)=>void};
 export function NoAnswerEmailButton({state,task,now,friday,disabled,onClick}:CallEmailProps){
   const draft=useMemo(()=>callEmailPreview(state,task,now,friday),[state,task,now,friday]);
-  return <button className="btn secondary" disabled={disabled||!draft}
-    title={draft?'Record no answer and open the draft in Outlook for review':'Requires an eligible email draft and configured BCC'}
+  const {policy}=useOutreach();
+  const held=draft&&task.leadId&&policy.route(task.leadId,draft.contactId,'email');
+  return <button className="btn secondary" disabled={disabled||!draft||!!held}
+    title={held||(draft?'Record no answer and open the draft in Outlook for review':'Requires an eligible email draft and configured BCC')}
     onClick={event=>{if(event.detail<=1&&draft)onClick(draft)}}>Log no answer + open email</button>;
 }
 
@@ -20,6 +23,10 @@ export function DraftOffer({state,source,current,copy,onSave,onDismiss,onConfirm
   const id='callId' in source?source.callId:source.taskId;
   const friday='taskId' in source ? source.friday : undefined;
   const draft=useMemo(()=>buildOutlookDraft(state,source,new Date()),[state,id,friday]);
+  const {policy}=useOutreach();
+  const task='taskId' in source?source.friday?.task||state.tasks.find(t=>t.id===id):undefined;
+  const leadId=task?.leadId||('callId' in source&&state.activities.find(a=>a.id===id)?.leadId);
+  if(draft&&(!leadId||policy.route(leadId,draft.contactId,'email',task)))return null;
   return draft?<DraftCard key={draft.stamp} draft={draft} source={source} current={current} copy={copy} onSave={onSave} onDismiss={onDismiss} onConfirm={onConfirm}/>:null;
 }
 function DraftCard({draft,source,current,copy,onSave,onDismiss,onConfirm}:Omit<Props,'state'>&{draft:OutlookDraft}){

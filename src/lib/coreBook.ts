@@ -2,12 +2,14 @@ import type {Lead,State,Task} from '../types';
 import {bookCoverage,type LeadCoverage} from './bookCoverage';
 import {bookQuality,type BookQuality} from './bookQuality';
 import {queueClassifications} from './workQueues';
-import {recoveryReviews,type Review} from './salesManager';
+import {recoveryHold,recoveryReviews,type Review} from './salesManager';
 import {isDue,protectedTask} from './intelligence/evidence';
 import {contactAllowed,usableMethod} from './intelligence/eligibility';
 import {contactFor,phoneMethodFor} from './helpers';
 import {core} from './core';
 
+import {adaptivePlan} from './adaptivePlan';
+import type {Policy} from './outreach';
 export const BOOK_TARGET=500;
 export type BookRow={
  lead:Lead; quality:BookQuality; review?:Review; week?:LeadCoverage;
@@ -27,8 +29,9 @@ function restriction(q:BookQuality,r?:Review){
  if(r?.block)return r.block;
  return '';
 }
-export function coreBook(s:State,now:Date,classes=queueClassifications(s,now),reviews=recoveryReviews(s,now,classes)){
+export function coreBook(s:State,now:Date,classes=queueClassifications(s,now),reviews=recoveryReviews(s,now,classes),policy?:Policy){
  const coverage=bookCoverage(s,now),quality=bookQuality(s,now,classes);
+ const plan=adaptivePlan(s,now,policy?.feed.rows,quality,classes,coverage);
  const alerts=new Map(reviews.map(r=>[r.lead.id,r]));
  const pending=new Map<string,Task[]>();
  for(const task of s.tasks){
@@ -44,9 +47,10 @@ export function coreBook(s:State,now:Date,classes=queueClassifications(s,now),re
   const tasks=(pending.get(lead.id)||[]).sort((a,b)=>Number(isDue(b,now))-Number(isDue(a,now))||byDate(a,b));
   const promise=tasks.find(protectedTask),duePromise=!!promise&&isDue(promise,now);
   const next=promise||tasks.find(t=>t.type!=='research');
-  const blocked=restriction(q,review);
+  const research=policy&&!policy.unavailable?policy.research(lead.id):'';
+  const blocked=restriction(q,review)||research;
   // Selection is based on the company. Availability and channel gaps are separate.
-  const candidate=!q.excluded&&!q.duplicate&&q.crm!=='hold'&&q.rank<=4;
+  const candidate=!research&&!q.excluded&&!q.duplicate&&q.crm!=='hold'&&q.rank<=4;
   const priority=duePromise?0:review?.section==='caution'?1:
     laterStages.includes(lead.stage)||review?.section==='revenue'?2:
     review?.opportunity||review?.section==='followup'?3:promise?4:
@@ -56,6 +60,7 @@ export function coreBook(s:State,now:Date,classes=queueClassifications(s,now),re
   return {lead,quality:q,review,week,member:false,candidate,next,promise,blocked,missing,touched,duePromise,priority,why};
  });
  const qualityOrder=(a:BookRow,b:BookRow)=>a.quality.rank-b.quality.rank||
+  (plan.byLead.get(b.lead.id)?.score??0)-(plan.byLead.get(a.lead.id)?.score??0)||
   Number(b.quality.hedging)-Number(a.quality.hedging)||
   Number(b.quality.confirmedFX)-Number(a.quality.confirmedFX)||
   Number(b.quality.companyNumber)-Number(a.quality.companyNumber)||
@@ -74,7 +79,7 @@ export function coreBook(s:State,now:Date,classes=queueClassifications(s,now),re
  const invites=new Set<string>();
  for(const task of s.tasks)if(task.type==='linkedin_connect'&&task.status==='completed'&&task.contactId)
   invites.add(task.leadId+'|'+task.contactId);
- return {rows,byLead:new Map(rows.map(r=>[r.lead.id,r])),members,coverage,channels,invites,
+ return {rows,plan,policy,byLead:new Map(rows.map(r=>[r.lead.id,r])),members,coverage,channels,invites,
   covered:members.filter(r=>r.touched>0).length,allThree:members.filter(r=>r.touched===3).length,
   missingTouches:members.reduce((n,r)=>n+3-r.touched,0),
   ready:members.filter(r=>!r.blocked&&!r.missing.length).length,
@@ -108,7 +113,8 @@ export function coreOrder<T>(s:State,book:CoreBook,items:T[],get:(value:T)=>Task
  const score=(item:T)=>{
   const t=get(item),r=book.byLead.get(t.leadId||'');
   if(!r||r.quality.reserve||r.quality.crm!=='cleared'||r.quality.duplicate||
-     r.quality.suppressed||r.review?.section==='caution'||r.review?.title==='Check the meeting status'||
+     r.quality.suppressed||book.policy?.task(t)||recoveryHold(r.review,t)||
+     (r.review?.title==='Check the meeting status'&&t.type!=='meeting'&&t.type!=='deal')||
      !permittedRoute(s,book,r,t))return -1;
   // Focus has already verified this exact task. A cold-only exclusion must
   // never remove a permitted callback from a nurture or small business record.

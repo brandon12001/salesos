@@ -1,3 +1,4 @@
+import {useOutreach} from './Outreach';
 import {useEffect, useMemo, useState} from 'react';
 import type {State} from '../types';
 import {core} from '../lib/core';
@@ -25,9 +26,10 @@ export function useFridaySession(state:State, now:Date, options?:FridayOptions) 
     return ()=>window.clearTimeout(timer);
   },[day,onExit]);
 
-  const rows=useMemo(()=>day ? fridayCalls(state,now) : [],[state,now,day]);
+  const {policy}=useOutreach();
+  const rows=useMemo(()=>day ? fridayCalls(state,now).filter(r=>!policy.task(r.task)) : [],[state,now,day,policy]);
   const promises=useMemo(()=>day ? state.tasks.filter(t=>protectedTask(t) && isDue(t,now)
-    && core.isEligibleTask(state,t) && !taskRestriction(state,t,now)).length : 0,[state,now,day]);
+    && core.isEligibleTask(state,t) && !policy.task(t) && !taskRestriction(state,t,now)).length : 0,[state,now,day,policy]);
   if (!options) return null;
   const matches=smallOnly ? rows.filter(row=>row.small) : rows;
   const ready=matches.filter(row=>!skipped.includes(row.phone));

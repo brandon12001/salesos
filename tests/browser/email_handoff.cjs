@@ -16,7 +16,13 @@ module.exports=async function handoff(page,url){
  const paused=new Promise(resolve=>{release=resolve});
  await page.route('**/src/lib/cloud.ts*',route=>route.fulfill({contentType:'application/javascript',body:`
   export const cloudUrl=location.origin,cloudKey='fictional';
-  export const cloud={auth:{
+  export const cloud={from(table){
+    if(table!=='salesos_daily_research')throw Error('Unexpected table: '+table);
+    return {
+      select(){return this},eq(){return this},order(){return this},
+      async range(){return {data:[],error:null}}
+    };
+  },auth:{
     onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}}),
     getSession:async()=>({data:{session:{user:{id:'example'},access_token:'fictional'}}})
   }};

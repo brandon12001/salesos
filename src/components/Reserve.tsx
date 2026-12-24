@@ -1,3 +1,5 @@
+import {useOutreach} from './Outreach';
+import {reserveStepAllowed} from '../lib/kpiFirst';
 import {CALLABLE_TARGET,callableTopUpPlan} from '../lib/callableTopUp';
 import {useEffect,useMemo,useState,type ReactNode} from 'react';
 import type {Lead,State} from '../types';
@@ -28,13 +30,17 @@ export function LeadReserve({state,onActivate,onSettings,onImport,onReviewCRM,on
   const openReview=(lead:Lead)=>{setReview(lead);setReviewStatus(lead.crmClearance==='hold'?'hold':'cleared');setReviewNote('');setLastActivityAt(lead.crmLastActivityAt||'');setAcknowledged(false)};
   useEffect(()=>{setSettings(settingsFrom(state))},[state.settings]);
   const threshold=state.settings.reserveMinScore??60;
-  const availability=reserveAvailability(state,ranked,threshold,phoneOnly),eligible=availability.eligible;
+  const {policy}=useOutreach();
+  const availability=useMemo(()=>{
+    const now=new Date();
+    return reserveAvailability(state,ranked,threshold,phoneOnly,l=>reserveStepAllowed(state,l,now,policy.route));
+  },[state,ranked,threshold,phoneOnly,policy]),eligible=availability.eligible;
   const needsScore=ranked.filter(l=>l.opportunityScore===null).length;
   const overdue=ranked.filter(l=>core.reserveReviewDue(l)<=core.today()).length;
   const stale=ranked.filter(l=>l.researchDate&&core.daysBetween(core.today(),l.researchDate)>=30).length;
   const active=state.leads.filter(l=>l.leadPool!=='reserve'&&l.status==='Active'&&l.stage!=='First Trade'&&(industryFilter==='all'||industryForLead(state,l)===industryFilter)).length;
   const supply=core.leadSupply(state);
-  const topUp=useMemo(()=>callableTopUpPlan(state,new Date()),[state]);
+  const topUp=useMemo(()=>callableTopUpPlan(state,new Date(),policy.route),[state,policy]);
   const update=(key:keyof ReserveSettings,value:number)=>setSettings(s=>({...s,[key]:value}));
   const save=()=>{
     if(!settings.callableTopUp&&settings.reserveAutoActivate&&!state.settings.reserveAutoActivate&&!window.confirm('Enable automatic activation? SalesOS can immediately activate a small batch of highest-ranked eligible leads if task supply is low.'))return;
@@ -83,7 +89,7 @@ export function LeadReserve({state,onActivate,onSettings,onImport,onReviewCRM,on
       {ranked.length?<><div className="table-wrap"><table className="data-table">
         <thead><tr><th>Company & evidence</th><th>Score</th><th>Research</th><th>Reserve review</th><th>Salesforce / activation</th></tr></thead>
         <tbody>{ranked.slice(0,250).map(l=>{
-          const reason=core.reserveEligibility(state,l,threshold) as string|| (phoneOnly&&!availability.callable(l)?'Usable telephone contact needed for call-only activation':'');
+          const reason=core.reserveEligibility(state,l,threshold) as string|| (phoneOnly&&!availability.callable(l)?'Usable telephone contact needed for call-only activation':!eligible.includes(l)?'Review the first contact, restrictions or current commitments':'');
           const reviewDue=core.reserveReviewDue(l) as string;
           const old=l.researchDate&&core.daysBetween(core.today(),l.researchDate)>=30;
           const due=reviewDue<=core.today();

@@ -27,6 +27,11 @@
 .sm-block { color:#ffca91; }
 .sm-case .sm-action { color:#a0ebd4; }
 .sm-case .sm-date { color:#e3d2a2; }
+.sm-case .sm-gap { color:#ffca91; }
+.sm-attention { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.sm-attention button { display:grid; gap:4px; padding:12px; color:#c7d7eb; background:#101e32; border:1px solid #314763; font-size:13px; text-align:left; border-radius:10px; cursor:pointer; overflow-wrap:anywhere; }
+.sm-attention strong { font-size:22px; color:#f1f6ff; }
+.sm-attention button:hover,.sm-attention button[aria-pressed=true] { border-color:#6bd7bd; color:#99ecce; background:#103232; }
 .sm-evidence { border-top:1px solid #2a3b55; padding-top:12px; display:grid; gap:6px; min-width:0; grid-template-columns:minmax(0,1fr); }
 .sm-evidence p { white-space:pre-line; }
 .sm-check { display:grid; gap:8px; justify-items:start; overflow-wrap:anywhere; min-width:0; }
@@ -35,6 +40,7 @@
 .sm-extract strong { color:#a0ebd4; }
 .sm-extract q { color:#c8d6e9; }
 @media(max-width:600px){
+ .sm-attention { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .sm-strip { font-size:12px; display:grid; grid-template-columns:auto 1fr auto auto; gap:3px 7px; }
  .sm-strip span { grid-column:1/-1; grid-row:2; }
  .sm-filters { grid-template-columns:minmax(0,1fr); gap:8px; }

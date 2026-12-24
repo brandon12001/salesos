@@ -14,6 +14,7 @@ import {OpportunityMap} from './OpportunityMap';
 type Save=(id:string,input:OpportunityInput,expected:string,positive:boolean)=>string|void;
 const layoutKey='salesos.opportunities.layout';
 const viewNames:Record<string,string>={open:'Open opportunities',due:'Actions due','needs-step':'Needs attention',closed:'Closed opportunities'};
+import {useOutreach} from './Outreach';
 export function Opportunities({state,onOpen,onWork,onSave,copy,recovery,reviewId,onRecovery}:{recovery:boolean;reviewId?:string;onRecovery:(show:boolean)=>void;state:State;onOpen:(id:string)=>void;onWork:(task:Task)=>void;onSave:Save;copy:(value:string)=>void}){
  const [tick,setTick]=useState(0);
  const conversations=useMemo(()=>conversationIndex(state,new Date()),[state,tick]);
@@ -30,7 +31,14 @@ export function Opportunities({state,onOpen,onWork,onSave,copy,recovery,reviewId
   setLayout(value);
   try{localStorage.setItem(layoutKey,value)}catch{/* The view still works when browser storage is full. */}
  }
- const rows=useMemo(()=>opportunityRows(state,new Date()),[state,tick]),open=rows.filter(r=>!r.closed),due=open.filter(r=>r.due),gaps=open.filter(r=>r.gaps.length||r.attention.length);
+ const {policy}=useOutreach();
+ const rows=useMemo(()=>opportunityRows(state,new Date()).map(row=>{
+  const {next,lead}=row;
+  const held=next&&policy.task(next);
+  const id=next?.contactId||row.contact?.id;
+  const unavailable=!id||(!!next&&!row.due)||policy.route(lead.id,id,next?.type==='callback'?'callback':'call',next||undefined);
+  return {...row,phone:unavailable?'':row.phone,canWork:row.canWork&&!held,gaps:held?[held,...row.gaps]:row.gaps};
+ }),[state,tick,policy]),open=rows.filter(r=>!r.closed),due=open.filter(r=>r.due),gaps=open.filter(r=>r.gaps.length||r.attention.length);
  const visible=rows.filter(r=>(filter==='closed'?r.closed:!r.closed&&(filter!=='due'||r.due)&&(filter!=='needs-step'||r.gaps.length>0||r.attention.length>0))&&[r.lead.company,r.contact?.name||'',r.evidence.evidence,r.plan.nextStep].join(' ').toLowerCase().includes(search.toLowerCase()));
  if(filter==='needs-step')visible.sort((a,b)=>a.attentionRank-b.attentionRank);
  function renderDetails(r:OpportunityRow,showCompany=false){

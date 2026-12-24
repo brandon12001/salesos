@@ -3,6 +3,9 @@ import type {Lead,State} from '../types';
 import {BOOK_TARGET,coreBook,type BookRow,type CoreBook} from '../lib/coreBook';
 import type {BookCoverage} from '../lib/bookCoverage';
 import {ResearchCard,ResearchOverview} from './DailyResearch';
+import {ContactPanel,PausedWork,useOutreach} from './Outreach';
+import {RevenueIntelligence} from './RevenueIntelligence';
+import {AdaptiveHint} from './AdaptivePlan';
 import {BookCompare} from './BookCompare';
 import {BookCoach} from './BookCoach';
 import {Icon} from './UI';
@@ -95,7 +98,7 @@ function Intelligence({book,choose}:{book:CoreBook;choose:(key:string,gap?:strin
   <p>Missing hedging evidence can mean unknown, group-only evidence, natural offsets or an explicit negative. Check the source before drawing conclusions.</p>
  </section>;
 }
-function Details({row:r,props,now}:{row:BookRow;props:Props;now:Date}){
+function Details({row:r,props,now,plan}:{row:BookRow;props:Props;now:Date;plan:CoreBook['plan']}){
  const {lead:l,quality:q,week:w,review}=r;
  const channel=(name:string,logged:boolean|undefined,present:boolean,verified:boolean)=>
   <div><span>{name}</span><b>{logged?'✓ Logged':'— No log'}</b><small>{present?verified?'Verified':'Unverified':'Missing'}</small></div>;
@@ -105,6 +108,8 @@ function Details({row:r,props,now}:{row:BookRow;props:Props;now:Date}){
   {r.blocked&&r.blocked!==review?.title&&<p className="cb-warning"><strong>Check first</strong> · {r.blocked}</p>}
   {review&&<div className="cb-alert"><strong>{review.title}</strong> · {review.action}
    <button className="text-toggle" onClick={()=>props.onReview(l.id)}>Review evidence</button></div>}
+  <ContactPanel state={props.state} lead={l}/>
+  {!r.blocked&&<AdaptiveHint plan={plan} leadId={l.id}/>}
   <ResearchCard state={props.state} lead={l} now={now} question={!r.promise&&!review&&!q.duplicate&&!q.excluded&&l.stage==='Prospecting'&&!l.lastMeaningfulAt}/>
   <div className="cb-routes">{channel('Phone',w?.call,q.phone,q.phoneVerified)}{channel('Email',w?.email,q.email,q.emailVerified)}{channel('LinkedIn',w?.linkedin,q.linkedin,q.linkedinVerified)}</div>
   {q.linkedin&&!q.linkedinConnected&&<small>Profile on file · No connection recorded</small>}
@@ -140,7 +145,8 @@ export function Core500(props:Props){
   window.addEventListener('focus',sync);
   return ()=>{clearInterval(timer);window.removeEventListener('focus',sync)};
  },[]);
- const book=useMemo(()=>coreBook(props.state,now),[props.state,now]);
+ const {policy}=useOutreach();
+ const book=useMemo(()=>coreBook(props.state,now,undefined,undefined,policy),[props.state,now,policy]);
  const {members,coverage,channels,covered,allThree}=book;
  const [view,setView]=useState('plan'),[group,setGroup]=useState('core'),[gap,setGap]=useState(''),
   [term,setTerm]=useState(''),[id,setId]=useState(''),[page,setPage]=useState(0);
@@ -164,7 +170,7 @@ export function Core500(props:Props){
   </div>
   <div className="cb-tabs">{[['plan','Weekly plan'],['data','Database intelligence'],['results','Conversion'],['compare','Compare names']].map(([k,name])=>
    <button key={k} aria-pressed={view===k} onClick={()=>setView(k)}>{name}</button>)}</div>
-  {view==='compare'?<BookCompare rows={book.rows} onOpen={props.onOpen}/>:view==='results'?<Results coverage={coverage}/>:view==='data'?<><ResearchOverview state={props.state} now={now} select={key=>{
+  {view==='compare'?<BookCompare rows={book.rows} onOpen={props.onOpen}/>:view==='results'?<><RevenueIntelligence state={props.state} now={now}/><Results coverage={coverage}/></>:view==='data'?<><PausedWork state={props.state}/><ResearchOverview state={props.state} now={now} select={key=>{
     choose('all');setPage(Math.max(0,Math.floor(book.rows.findIndex(r=>r.lead.id===key)/pageSize)));setId(key);
    }}/><Intelligence book={book} choose={choose}/></>:<>
    <section className="cb-panel cb-plan">
@@ -173,7 +179,7 @@ export function Core500(props:Props){
      <button key={key} onClick={()=>choose(key)}><span>{label}</span><b>{n} / {members.length}</b><progress value={n} max={Math.max(members.length,1)}/></button>)}</div>
     <div className="cb-links">{['recover','ownership','repair','reserve','liGap','dupe'].map(k=><button key={k} className="text-toggle" onClick={()=>choose(k)}>{groups[k][0]} · {book.rows.filter(groups[k][1]).length}</button>)}</div>
     <details><summary>How the list and weekly counts work</summary>
-     <p>Up to 500 active companies, ranked by evidenced buyer interest, confirmed FX, reviewed likely £1m+ FX, then sourced international activity. The last group needs qualification. Company evidence sets membership. Missing routes and expired checks stay visible for repair. Suspected duplicates, holds, exclusions and reserve candidates stay separate.</p>
+     <p>Up to 500 active companies, ranked by buyer interest, confirmed FX, reviewed likely £1m+ FX, then sourced international activity. Within each tier, recent evidence and actual response history help decide the order. The last group needs qualification. Company evidence sets membership. Missing routes and expired checks stay visible for repair. Suspected duplicates, holds, exclusions and reserve candidates stay separate.</p>
      <p>Each member counts once per channel, Monday to Sunday. A no-answer is an attempt. Emails and LinkedIn requests or messages need a logged send. A profile is no guarantee of connection. Figures update as membership changes.</p>
      <p>Core Focus respects the current Focus filters and saved dates. Commitments and commercial follow-ups take priority. It then favours untouched companies and channels. Gaps never create tasks or permission to contact anyone.</p>
     </details>
@@ -191,7 +197,7 @@ export function Core500(props:Props){
      <div className="cb-buttons"><button className="btn secondary small" disabled={!part} onClick={()=>setPage(part-1)}>Previous</button><button className="btn secondary small" disabled={pageSize*(part+1)>=filtered.length} onClick={()=>setPage(part+1)}>Next</button></div></div>
     <div className="cb-choices">{shown.map(row=><button key={row.lead.id} aria-pressed={row===selected} onClick={()=>setId(row.lead.id)}>
      <b>{row.lead.company}</b><small>{row.touched}/3</small><span>{row.why}</span></button>)}</div>
-   </div><Details row={selected} props={props} now={now} key={selected.lead.id}/></div>}
+   </div><Details plan={book.plan} row={selected} props={props} now={now} key={selected.lead.id}/></div>}
   </>}
  </div>;
 }
