@@ -1,0 +1,29 @@
+.learn,.learn-panel,.learn-panel details[open] {display:grid;grid-template-columns:minmax(0,1fr);gap:13px;min-width:0}
+.learn-panel {border:1px solid var(--cb-edge);background:#111e31;padding:22px;border-radius:15px;overflow-wrap:anywhere}
+.learn-heading,.learn-menu {display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.learn-heading>* {min-width:0}
+.learn-menu {justify-content:flex-start;gap:7px}
+.learn-menu button {color:#c4d4ec;cursor:pointer;font:inherit;font-size:14px;font-weight:600;border:1px solid #344b6b;background:transparent;padding:10px 15px;border-radius:9px}
+.learn-menu button[aria-pressed=true] {background:#143b3d;border-color:#409782;color:#9df2d6}
+.learn-kicker {display:block;color:var(--cb-glow);margin-bottom:6px;font-size:12px;line-height:1.5;font-weight:700;letter-spacing:.055em;text-transform:uppercase}
+.learn p.learn-hint {background:#113335;border-left:3px solid var(--cb-glow);color:#dcfff5;border-radius:0 10px 10px 0;font-size:16px;font-weight:600;padding:13px 16px}
+.learn p.learn-note,.learn details.learn-note p {font-size:13px;color:var(--cb-dim)}
+.learn details {border-top:1px solid var(--cb-edge);padding-top:12px}
+.learn summary {font-weight:600}
+.learn .learn-scroll {overflow:auto;max-width:100%}
+.learn-table {width:100%;font-size:14px;text-align:right;border-spacing:0;line-height:1.4;white-space:nowrap}
+.learn-table td,.learn-table th {padding:11px 12px;border-bottom:1px solid var(--cb-edge)}
+.learn-table thead th {color:var(--cb-dim);background:#172a43;font-weight:600;font-size:13px}
+.learn-table th:first-child {text-align:left}
+.learn-scores {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.learn-scores>div {display:grid;gap:7px;padding:16px;border-radius:10px;border:1px solid var(--cb-edge);background:#0d192b}
+.learn-scores b {font-size:25px;letter-spacing:-.02em}
+.learn-scores progress {width:100%;height:7px;accent-color:var(--cb-glow)}
+@media(max-width:580px){
+ .learn-scores {grid-template-columns:minmax(0,1fr)}
+ .learn-panel {padding:14px}
+ .learn-menu button {padding:9px 11px;font-size:13px}
+ .learn-panel select {width:100%}
+ .learn-table td,.learn-table th {padding:8px;font-size:13px}
+ .learn .cb-buttons>.btn {height:auto;white-space:normal}
+}

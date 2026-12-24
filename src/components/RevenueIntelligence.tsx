@@ -5,11 +5,11 @@ import './RevenueIntelligence.css';
 
 const money=new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:0});
 const date=(day:string)=>new Date(day+'T12:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'Europe/London'});
-const labels:Record<Breakdown,string>={industry:'Industry',opening:'First channel',afterMiss:'After no answer'};
+const labels:Record<Breakdown,string>={industry:'Industry',opening:'First channel',afterMiss:'After no answer',hedging:'Hedging evidence'};
 const metrics=[['conversations','Substantive calls'],['bookings','Meetings booked'],['onboarding','Onboarding'],['trades','First trades']] as const;
 
-export function RevenueIntelligence({state,now}:{state:State;now:Date}){
- const [by,group]=useState<Breakdown>('industry'),[days,change]=useState<OutcomeWindow>(30);
+export function RevenueIntelligence({state,now,initial='industry'}:{state:State;now:Date;initial?:Breakdown}){
+ const [by,group]=useState<Breakdown>(initial),[days,change]=useState<OutcomeWindow>(30);
  const [all,expand]=useState(false);
  const report=useMemo(()=>revenueIntelligence(state,now,days,by),[state,now,days,by]);
  const {total,minimum,rows}=report;
@@ -23,6 +23,7 @@ export function RevenueIntelligence({state,now}:{state:State;now:Date}){
   <div className="ri-choices">{(Object.keys(labels) as Breakdown[]).map(key=>
    <button type="button" key={key} aria-pressed={key===by} onClick={()=>{group(key);expand(false)}}>{labels[key]}</button>)}</div>
   <p>{by==='afterMiss'?'First follow-up within seven days of an unanswered opening call':'First logged outreach'} · {date(report.start)} – {date(report.end)}. Each company gets {days} calendar days of observation.</p>
+  {by==='hedging'&&<p>Only dated hedging research saved by the first contact counts. Missing, unclear or later evidence stays unclassified. A group report alone cannot establish company use.</p>}
   {total.companies>0?<>
    <div className="ri-summary">
     <div><small>Companies</small><b>{total.companies}</b></div>

@@ -116,5 +116,21 @@ try{
   assert.equal(report(s,'opening').suggestion,null);
   s.activities.pop();assert.equal(report(s).suggestion,null);
  }
+ {
+  const s=core.newState(),companies={};
+  s.meta.callPreparation={version:1,companies};
+  for(const [status,at] of [['yes',first],['no',first],['group',first],['natural',first],['unclear',first],
+    ['yes','2026-11-15T10:01:00Z'],['no',''],['group','bad']]){
+   const l=company(s,'Hedge '+s.leads.length,{fx:{products:['Forwards']}});
+   companies[l.id]={fxClue:'',question:'',hypothesis:'',internationalEvidence:'',sources:'',sourceDate:'',
+    importedAt:at,hedging:{status,date:'2025-01-01',evidence:'Fictional disclosure',source:'Fictional source'}};
+   dial(s,l,status==='group'?'Meeting booked':'No answer');
+  }
+  const {rows,suggestion}=report(s,'hedging');
+  assert.deepEqual(Object.fromEntries(rows.map(r=>[r.label,r.companies])),{
+   Unclassified:4,'Company reported':1,'Explicitly no':1,'Group only':1,'Natural offset':1});
+  assert.equal(rows.find(r=>r.label==='Group only').bookings,1);
+  assert.equal(suggestion,null);
+ }
  console.log('PASS revenue intelligence: equal London windows, substantive calls, dated milestones, first channels, missed calls, sample safeguards, deduplication and explicit estimates.');
 }finally{fs.rmSync(dir,{recursive:true,force:true})}
