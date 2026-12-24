@@ -40,11 +40,16 @@ module.exports=async({a,state,saved,restore,nav,core,artifacts})=>{
  assert.equal(await card(branch('Needs a next action'),missing).locator('time').count(),0,'free text never invents a callback date');
  await summary.focus();await a.keyboard.press('Enter');
  await atlas.getByText('Buyer requested a supplier comparison',{exact:false}).waitFor();
- await atlas.getByRole('button',{name:'Copy number',exact:true}).click();
+ assert.equal(await atlas.getByRole('button',{name:'Copy number',exact:true}).count(),0,'internal preparation does not bring a later callback forward');
  await atlas.getByRole('button',{name:'Update next step',exact:true}).click();
  const editor=a.getByRole('dialog',{name:'Update opportunity next step'});
  await editor.getByText(/Existing promised action/).waitFor();await a.keyboard.press('Escape');
  await atlas.getByRole('button',{expanded:true}).click();
+ const due=card(branch('Promised callbacks'),callback);
+ await due.getByRole('button',{expanded:false}).click();
+ await due.getByRole('button',{name:'Copy number',exact:true}).click();
+ assert.deepEqual(await state(a),still,'copying the due callback stays read-only');
+ await due.getByRole('button',{expanded:true}).click();
  await held.getByRole('button',{expanded:false}).click();
  assert.equal(await held.getByRole('button',{name:'Copy number',exact:true}).count(),0);
  assert.equal(await held.getByRole('button',{name:'Open due action',exact:true}).count(),0);
