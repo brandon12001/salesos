@@ -4,7 +4,8 @@ module.exports=async function({a,saved,state,restore,nav,core}){
   const s=core.newState();s.settings={...s.settings,intelligenceMode:mode,intelligenceWorkStart:0,intelligenceWorkEnd:1440,intelligenceWorkDays:127};
   const rec=core.createLead(s,{company:'Fictional Industry Recruiter Ltd',sector:'Technology Recruitment',contact:'Fictional Recruiter',title:'FD',mobile:'07700900121',email:'rec@example.invalid',crmClearance:'cleared',crmCheckedAt:core.today()});
   const mach=core.createLead(s,{company:'Fictional Industry Machines Ltd',sector:'Industrial Machinery',contact:'Fictional Engineer',title:'FD',mobile:'07700900122',email:'machine@example.invalid',crmClearance:'cleared',crmCheckedAt:core.today()});
-  if(promise)core.scheduleCallback(s,mach,core.today(),'08:00','Explicit fictional promised callback',mach.contacts[0].id);
+  // This scenario needs an already-due promise, even when CI runs before 08:00.
+  if(promise)core.scheduleCallback(s,mach,core.addDays(core.today(),-1),'08:00','Explicit fictional promised callback',mach.contacts[0].id);
   core.createLead(s,{company:'Fictional Reserve Recruiter Ltd',sector:'Executive Search',contact:'Reserve Fictional',title:'FD',mobile:'07700900123',leadPool:'reserve',researchDate:core.today(),researchRationale:'Verified fictional staffing',opportunityScore:91,crmClearance:'cleared',crmCheckedAt:core.today(),crmNote:'Manually checked'});
   core.createLead(s,{company:'Fictional Reserve Machinery Ltd',sector:'Machinery distribution',contact:'Reserve Fictional',title:'FD',mobile:'07700900124',leadPool:'reserve',researchDate:core.today(),researchRationale:'Verified fictional machinery',opportunityScore:90,crmClearance:'cleared',crmCheckedAt:core.today(),crmNote:'Manually checked'});
   return s;
