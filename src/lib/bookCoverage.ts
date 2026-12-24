@@ -38,9 +38,9 @@ const validCalls = new Set(callCodes.values());
 const readinessCalls = new Set(['connected','positive_response','callback','meeting_booked']);
 const conversations = new Set([...readinessCalls,'negative_nurture','closed_lost','disqualified']);
 const sentEmails = new Set(['Email sent (manually confirmed)','Email sent (mail merge manually confirmed)','Email sent']);
-type Touch = {channel:'call'|'email'|'linkedin'; code?:string};
+export type Touch = {channel:'call'|'email'|'linkedin'; code?:string};
 
-function touch(a:Activity,t:Task|undefined):Touch|null {
+export function touch(a:Activity,t:Task|undefined):Touch|null {
   if (a.taskId && (!t || t.leadId!==a.leadId || t.status!=='completed')) return null;
   if (a.type==='Call') {
     if (t && t.type!=='call' && t.type!=='callback') return null;

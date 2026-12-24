@@ -1,7 +1,9 @@
-import type {State,Task} from '../types';
+import type {Lead,State,Task} from '../types';
+import type {RouteCheck} from './outreach';
 import {core} from './core';
-import {channel,taskRestriction} from './intelligence/eligibility';
-import {isDue,protectedTask} from './intelligence/evidence';
+import {contactFor,phoneMethodFor} from './helpers';
+import {taskRestriction} from './intelligence/eligibility';
+import {isDue,localDate,protectedTask} from './intelligence/evidence';
 import {filteredIndustryTasks,industryFocusConfig,industryForLead} from './industryFocus';
 import {minuteKpi} from './callLogImport';
 
@@ -27,14 +29,46 @@ export function callKpi(s:State,now:Date){
 export function restrictedRoutineEmail(s:State,t:Task,now:Date){
  return t.type==='email'&&!protectedTask(t)&&callKpi(s,now).active;
 }
-export function callableDueTasks(s:State,now:Date){
- return filteredIndustryTasks(s,s.tasks.filter(t=>['call','callback'].includes(t.type)&&isDue(t,now))).filter(t=>core.isEligibleTask(s,t)&&!taskRestriction(s,t,now,false,s.settings.intelligenceMode===1));
+// Keep the saved origin and commitment flags. A route-only probe treats a
+// promised callback as new outreach and can incorrectly count it as blocked.
+export function callRouteAllowed(s:State,t:Task,check?:RouteCheck){
+ if(!check||!t.leadId)return true;
+ const contact=contactFor(core.getLead(s,t.leadId),t);
+ return !!contact&&!!phoneMethodFor(contact,t)&&!check(t.leadId,contact.id,t.type,t);
 }
-export function reserveCallCandidates(s:State,now:Date,minimum=s.settings.reserveMinScore??60){
+export function callableDueTasks(s:State,now:Date,check?:RouteCheck){
+ return filteredIndustryTasks(s,s.tasks.filter(t=>['call','callback'].includes(t.type)&&isDue(t,now))).filter(t=>core.isEligibleTask(s,t)&&!taskRestriction(s,t,now,false,s.settings.intelligenceMode===1)&&callRouteAllowed(s,t,check));
+}
+
+// Preview the sequence that activateReserve will actually start. A generic
+// channel search may choose a different person from the sequence's primary.
+type AssignedCall={contactId:string;methodId:string};
+function previewStep(s:State,lead:Lead,now:Date,check?:RouteCheck,assigned?:AssignedCall,immediate=false){
+ if(lead.leadPool!=='reserve'||s.tasks.some(t=>t.leadId===lead.id&&t.status==='pending'))return null;
+ const active:Lead={...lead,leadPool:'active'};
+ const preview:State={...s,leads:[active],tasks:[]};
+ const task:Task|null=core.createSequenceStep(preview,active,0,localDate(now));
+ if(!task||task.origin!=='sequence'||!task.methodId||!task.contactId)return null;
+ if(assigned){
+  if(task.type!=='call')return null;
+  task.contactId=assigned.contactId;task.methodId=assigned.methodId;
+ }
+ if(immediate&&task.type!=='call')return null;
+ if(!core.isEligibleTask(preview,task)||taskRestriction(preview,task,now,!immediate,immediate&&s.settings.intelligenceMode===1))return null;
+ if(check?.(lead.id,task.contactId,task.type,task))return null;
+ return task;
+}
+export function reserveStepAllowed(s:State,lead:Lead,now:Date,check?:RouteCheck,assigned?:AssignedCall){
+ return !!previewStep(s,lead,now,check,assigned);
+}
+export function readyReserveCall(s:State,lead:Lead,now:Date,check?:RouteCheck){
+ return previewStep(s,lead,now,check,undefined,true);
+}
+export function reserveCallCandidates(s:State,now:Date,minimum=s.settings.reserveMinScore??60,check?:RouteCheck){
  if(s.settings.callableTopUp===1||!callKpi(s,now).active)return [];
  const focus=industryFocusConfig(s);
- return (core.reserveRank(s) as import('../types').Lead[]).filter(l=>
-  (!focus.enabled||industryForLead(s,l)===focus.category)&&!core.reserveEligibility(s,l,minimum)&&core.commercialAutoEligible(s,l)&&!!channel(s,l,'call'));
+ return (core.reserveRank(s) as Lead[]).filter(l=>
+  (!focus.enabled||industryForLead(s,l)===focus.category)&&!core.reserveEligibility(s,l,minimum)&&core.commercialAutoEligible(s,l)&&readyReserveCall(s,l,now,check));
 }
 export type CallRefill={activated:number;skipped:number;names:string[];available:number;remainingReserve:number};
 export function reserveActivationSlots(s:State){
@@ -46,10 +80,10 @@ export function reserveActivationSlots(s:State){
 // Supply replenishment stops when the 100-minute target is met; there is no dial-count gate.
 // This is bounded and invoked only on a confirmed outbound outcome or explicit
 // operator click. Do not refill for screen visits, settings or research edits.
-export function replenishCallSupply(s:State,now:Date,explicit=false):CallRefill{
- const available=callableDueTasks(s,now).length;
+export function replenishCallSupply(s:State,now:Date,explicit=false,check?:RouteCheck):CallRefill{
+ const available=callableDueTasks(s,now,check).length;
  if(s.settings.callableTopUp===1)return {activated:0,skipped:0,names:[],available,remainingReserve:0};
- const candidates=reserveCallCandidates(s,now);
+ const candidates=reserveCallCandidates(s,now,undefined,check);
  const remainingReserve=candidates.length;
  const minutesLeft=Math.ceil(callKpi(s,now).remainingMinutes);
  const floor=Math.min(CALL_SUPPLY_FLOOR,minutesLeft+15);

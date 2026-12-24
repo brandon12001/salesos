@@ -1,4 +1,7 @@
-import {DailyResearch} from './components/DailyResearch';
+import {outreachPolicy} from './lib/outreach';
+import {decideCheck,recordOwner} from './lib/outreachReview';
+import {Outreach} from './components/Outreach';
+import {DailyResearch,useDailyFeed} from './components/DailyResearch';
 import {Core500} from './components/Core500';
 import {callableTopUpPlan,topUpCallableProspects} from './lib/callableTopUp';
 import {SeniorContacts} from './components/SeniorContacts';
@@ -14,7 +17,7 @@ import {saveOpportunity,captureCallOpportunity} from './lib/opportunities';
 import {saveCommercialSuitability} from './lib/commercialSuitability';
 import {activateBestReserve,type BestReserveCall} from './lib/bestReserve';
 import {recordQueueEvidence,selectedQueue,setWorkQueue} from './lib/workQueues';
-import {replenishCallSupply,restrictedRoutineEmail,setColdCallMode} from './lib/kpiFirst';
+import {reserveStepAllowed,replenishCallSupply,restrictedRoutineEmail,setColdCallMode} from './lib/kpiFirst';
 import {importPhoneLog,type PhoneCallRow,type ImportSelection} from './lib/callLogImport';
 import {LeadResearch} from './components/LeadResearch';
 import {addDiscoveries,applyRegistryChecks,applyWebResearch,applyCompanyContext,setTurnoverTarget,setCandidateTurnover,markAvailable,markOwned,moveCleared,dismissCandidate,leadFactory,qualityTier,type Discovery,type ResearchSector,type RegistryUpdate,type WebResearchUpdate} from './lib/leadFactory';
@@ -24,7 +27,7 @@ import type {User} from '@supabase/supabase-js';
 import {cloud} from './lib/cloud';
 import {useCloudWorkspace} from './hooks/useCloudWorkspace';
 import {CloudSignIn,CloudGate,CloudPanel,UnsavedChangeBackup,SyncIndicator,useCloudAuth} from './components/CloudWorkspace';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {core} from './lib/core';
 import {setIndustryFocus,setLeadIndustry,addIndustryCategory} from './lib/industryFocus';
 import {restoreLocal,persistLocal} from './lib/storage';
@@ -68,13 +71,17 @@ const NAV:[Tab,string,string][]=[['focus','Focus Mode','bolt'],['core500','Core 
 export default function App(){
  const auth=useCloudAuth();
  if(cloud&&(auth.loading||!auth.session))return <CloudSignIn loading={auth.loading}/>;
- return <Workspace key={auth.session?.user.id||'browser'} user={auth.session?.user}/>;
+ return <DailyResearch key={auth.session?.user.id||'browser'} userId={auth.session?.user.id}><Workspace user={auth.session?.user}/></DailyResearch>;
 }
 function Workspace({user}:{user?:User}){
  const workspace=useCloudWorkspace(user?.id),engine=workspace?.engine;
  const [localState,setState]=useState<State>(restoreLocal);
  const state=workspace?.snapshot.document||localState,stateRef=useRef(state);
  stateRef.current=state;
+ const feed=useDailyFeed();
+ const [guardTick,tickGuard]=useState(0);
+ useEffect(()=>{const t=setInterval(()=>tickGuard(x=>x+1),30000);return ()=>clearInterval(t)},[]);
+ const policy=useMemo(()=>outreachPolicy(state,feed,new Date()),[state,feed,guardTick]);
  const fridayKey='salesos.friday.session.'+(user?.id||'local');
  const [tab,setTab]=useState<Tab>(()=>{const day=fridayDate(new Date());try{return day&&sessionStorage.getItem(fridayKey)===day?'friday':'focus'}catch{return 'focus'}}),[menu,setMenu]=useState(false),[modal,setModal]=useState<Modal>(null),[snooze,setSnooze]=useState<Task|null>(null),[readinessLead,setReadinessLead]=useState<Lead|null>(null),[fxLead,setFxLead]=useState<Lead|null>(null),[toast,setToast]=useState<{text:string}|null>(null),[focusLead,setFocusLead]=useState('');
  const missedKey='salesos.missedEmail.'+(user?.id||'local');
@@ -106,27 +113,31 @@ function Workspace({user}:{user?:User}){
    if(result&&typeof result==='object'&&'error' in result&&result.error)throw new Error(String(result.error));
    // Opt-in replenishment runs only after a saved user action. New CSV imports stay
    // passive by default; no auto-activation happens until the user enables it.
-   if(options.replenish!==false&&draft.settings.callableTopUp!==1)core.autoReplenishReserve(draft);const violations=core.checkInvariants(draft) as string[];
+   if(options.replenish!==false&&draft.settings.callableTopUp!==1&&draft.settings.reserveAutoActivate){
+     const now=new Date(),guard=outreachPolicy(draft,feed,now);
+     if(!guard.unavailable)core.autoReplenishReserve(draft,(l:Lead)=>reserveStepAllowed(draft,l,now,guard.route),(t:Task)=>!guard.task(t));
+   }
+   const violations=core.checkInvariants(draft) as string[];
    if(violations.length){throw new Error('Safety rule blocked save: '+violations.join('; '))}
    const event=options.feedback?executionFeedback(before,draft,new Date()):null;
    if(engine)engine.change(draft,options.source);else persistLocal(draft);stateRef.current=draft;setState(draft);if(event)setFeedback(event);return result;
- },[engine]);
+ },[engine,feed]);
  const [supplyDay,setSupplyDay]=useState(()=>core.today());
  useEffect(()=>{const timer=setInterval(()=>setSupplyDay(core.today()),60000);return()=>clearInterval(timer)},[]);
  useEffect(()=>{
-  if(engine&&(!workspace?.snapshot.ready||syncStatus!=='saved'))return;
+  if(policy.unavailable||engine&&(!workspace?.snapshot.ready||syncStatus!=='saved'))return;
   const current=engine?engine.getSnapshot().document:stateRef.current;
   const now=new Date();
-  if(current.settings.callableTopUp===1&&callableTopUpPlan(current,now).ready.length){
-   try{commit(s=>topUpCallableProspects(s,now),{replenish:false,source:'callable-top-up'})}catch(error){message((error as Error).message)}
+  if(current.settings.callableTopUp===1&&callableTopUpPlan(current,now,policy.route).ready.length){
+   try{commit(s=>topUpCallableProspects(s,now,policy.route),{replenish:false,source:'callable-top-up'})}catch(error){message((error as Error).message)}
    return;
   }
-  const plan=activeCallSupplyPlan(current,new Date());if(!plan.add.length&&!plan.stale.length)return;
-  try{commit(s=>replenishActiveCallSupply(s,new Date()),{replenish:false})}catch(error){message((error as Error).message)}
- },[state,engine,syncStatus,supplyDay,commit,message]);
+  const plan=activeCallSupplyPlan(current,new Date(),policy.route);if(!plan.add.length&&!plan.stale.length)return;
+  try{commit(s=>replenishActiveCallSupply(s,new Date(),policy.route),{replenish:false})}catch(error){message((error as Error).message)}
+ },[state,engine,syncStatus,supplyDay,commit,message,feed]);
  const onActivateBestReserve=(preview:BestReserveCall,startCall=false)=>{
   try{
-   const next=commit(s=>activateBestReserve(s,preview,new Date(),startCall),{replenish:false});
+   const next=commit(s=>activateBestReserve(s,preview,new Date(),startCall,policy.route),{replenish:false});
    if(startCall){
     showTask(next.task);
     void copy(next.phone);
@@ -145,6 +156,8 @@ function Workspace({user}:{user?:User}){
  const doTask=useCallback((t:Task,preset='complete',recommendation?:Recommendation,emailPreview?:OutlookDraft,friday?:FridayCall)=>{
    if(friday && !fridayDate(new Date())){exitFriday();return}
    if(t.origin==='email_merge'){setTab('emailBatch');setMenu(false);return}
+   const blocked=policy.task(t)||(preset==='no_answer_email'&&t.leadId&&policy.route(t.leadId,emailPreview?.contactId||t.contactId||'','email'));
+   if(blocked&&preset!=='snooze'){message(blocked);return}
    if(restrictedRoutineEmail(stateRef.current,t,new Date())&&preset!=='snooze'){message('KPI-first: reach 100 KPI minutes before sending routine emails. Each outbound dial earns one minute, plus recorded call time. Agreed commitments remain protected.');return;}
    if(preset==='snooze'){
     // A virtual recommendation has no scheduled task to snooze yet. Feedback defers it without manufacturing activity.
@@ -163,7 +176,7 @@ function Workspace({user}:{user?:User}){
          }
          const r=core.logCall(s,task,{outcome});
          if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,now);
-         if(!r.error&&!friday&&selectedQueue(s)!=='best')replenishCallSupply(s,now);
+         if(!r.error&&!friday&&selectedQueue(s)!=='best')replenishCallSupply(s,now,false,policy.route);
          return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id};
        },{feedback:true,replenish:!friday,source:t.id+':'+outcome});
        setMissedId(outcome==='no_answer'?saved.activityId||'':'');
@@ -186,17 +199,18 @@ function Workspace({user}:{user?:User}){
      try{const saved=commit(s=>{const before=structuredClone(s),task=actionTask(s,t,new Date(),recommendation,friday);const r=core.completeTask(s,task,{outcome:t.type==='email'?'Email sent (manually confirmed)':'Completed (manually confirmed)'});if(!r.error&&recommendation)recordDecision(s,before,recommendation,task,new Date());return {...r,task:structuredClone(task),activityId:activityForTask(s,task)?.id}},{feedback:true});completeView(t,saved,t.origin==='post_call');message('');}catch(err){message((err as Error).message)}return;
    }
    setModal({task:t,preset:preset==='complete'&&['call','callback'].includes(t.type)?'connected':preset,recommendation,friday});
- },[commit,message,completeView,exitFriday]);
+ },[commit,message,completeView,exitFriday,policy]);
  const submitTask=(f:TaskForm,disposition:'stay'|'next'):string|void=>{
   if(!modal)return 'Task missing.';let response:any;
   try{response=commit(s=>{
+    const paused=policy.task(modal.task);if(paused)throw Error(paused);
     const before=structuredClone(s),t=actionTask(s,modal.task,new Date(),modal.recommendation,modal.friday);if(restrictedRoutineEmail(s,t,new Date()))return {error:'Reach 100 KPI minutes before sending routine emails.'};
     let result;
     if(['call','callback'].includes(t.type))result=core.logCall(s,t,{outcome:f.outcome==='positive_response'?'connected':f.outcome,notes:f.notes,reason:f.reason,readiness:f.readiness?Number(f.readiness):undefined,evidence:f.evidence||undefined,barrier:f.barrier,nextMilestone:f.nextMilestone,decisionMakerConfirmed:f.decisionMaker,callbackDate:f.date,callbackTime:f.time,referredName:f.referral,optoutScope:f.scope,minutes:f.minutes});
     else if(t.type==='research')result=core.resolveContact(s,t,{mode:f.repairMode,contactId:t.contactId,kind:'mobile',value:f.repairPhone,name:f.repairName,title:f.repairTitle,email:f.repairEmail,nextDate:f.date,notes:f.notes});
     else result=core.completeTask(s,t,{notes:f.notes,newStage:f.newStage,nextDate:f.date,nextTime:f.time});
     if(!result.error&&['call','callback'].includes(t.type)&&['positive_response','meeting_booked'].includes(f.outcome))captureCallOpportunity(s,t,f.outcome==='positive_response'?f.opportunityEvidence:f.notes||'Buyer agreed to a meeting on '+f.date,f.opportunityNextStep||'',new Date());
-    if(!result.error&&modal.recommendation)recordDecision(s,before,modal.recommendation,t,new Date());if(!result.error&&!modal.friday&&['call','callback'].includes(t.type)&&selectedQueue(s)!=='best')replenishCallSupply(s,new Date());return {...result,task:structuredClone(t),activityId:activityForTask(s,t)?.id};
+    if(!result.error&&modal.recommendation)recordDecision(s,before,modal.recommendation,t,new Date());if(!result.error&&!modal.friday&&['call','callback'].includes(t.type)&&selectedQueue(s)!=='best')replenishCallSupply(s,new Date(),false,policy.route);return {...result,task:structuredClone(t),activityId:activityForTask(s,t)?.id};
   },{feedback:true,replenish:!modal.friday});}catch(e){return (e as Error).message}
   if(response?.error)return response.error;if(['call','callback'].includes(modal.task.type))setMissedId(f.outcome==='no_answer'?response.activityId||'':'');if(!modal.friday||disposition==='stay')completeView(modal.task,response,disposition==='stay');setModal(null);message('');
  };
@@ -241,18 +255,29 @@ function Workspace({user}:{user?:User}){
    try{commit(s=>confirmMissedEmail(s,id,stamp,subject,new Date()),{replenish:false,feedback:true});setMissedId('');message('Email recorded as sent.')}catch(e){message((e as Error).message)}
  }}/>:null;
  const syncIndicator=workspace?<SyncIndicator snapshot={workspace.snapshot} onOpen={()=>openTab('settings')}/>:undefined;
- return <DailyResearch key={user?.id} userId={user?.id}><div className={`shell ${tab==='focus'||tab==='friday'?'is-focus':''} ${!menu?'is-collapsed':''}`}>
+ return <Outreach.Provider value={{policy,inspect:openProspect,
+  decide:(check,action,note)=>{
+   if(policy.unavailable)throw Error(policy.unavailable);
+   commit(s=>decideCheck(s,feed.rows.get(check.leadId),check,action,note,new Date()),{replenish:false});
+   message('Review saved. All other checks still apply.');
+  },
+  owner:(l,c,expected,confirmed,note)=>{
+   if(confirmed&&policy.research(l.id,c.id))throw Error('Resolve the research concern first.');
+   commit(s=>recordOwner(s,l.id,c.id,expected,confirmed,note,new Date()),{replenish:false});
+   message('FX responsibility updated. Pipeline and timing unchanged.');
+  }
+ }}><div className={`shell ${tab==='focus'||tab==='friday'?'is-focus':''} ${!menu?'is-collapsed':''}`}>
   {feedback&&<ExecutionFeedback event={feedback} status={feedbackStatus} celebrate={state.settings.celebrationEffects!==0}/>}
   <aside className={`sidebar ${menu?'visible':''}`} aria-label="Main navigation" inert={!menu}><div className="sidebar-heading"><div className="brand-mark">ϟ</div><div><strong>Sales<span>OS</span></strong><small>PROGRESSION FIRST</small></div><button className="icon-btn sidebar-close" aria-label="Close navigation" onClick={()=>setMenu(false)}><Icon name="x"/></button></div><nav>{NAV.map(([id,label,icon])=><button className={tab===id?'active':''} onClick={()=>openTab(id)} key={id}><Icon name={icon}/>{label}{id==='research'&&leadFactory(state).candidates.some(c=>c.status==='unchecked'&&qualityTier(c)==='ready')&&<span className="nav-counter">{leadFactory(state).candidates.filter(c=>c.status==='unchecked'&&qualityTier(c)==='ready').length}</span>}{id==='resolution'&&core.pending(state).filter((t:Task)=>t.type==='research').length>0&&<span className="nav-counter">{core.pending(state).filter((t:Task)=>t.type==='research').length}</span>}{id==='reserve'&&state.leads.filter(l=>l.leadPool==='reserve'&&l.crmClearance!=='hold'&&core.reserveReviewDue(l)<=core.today()).length>0&&<span className="nav-counter">{state.leads.filter(l=>l.leadPool==='reserve'&&l.crmClearance!=='hold'&&core.reserveReviewDue(l)<=core.today()).length}</span>}{id==='dupes'&&core.dupeQueue(state).some((l:Lead)=>core.dupeState(l)==='review-due')&&<span className="nav-counter">{core.dupeQueue(state).filter((l:Lead)=>core.dupeState(l)==='review-due').length}</span>}</button>)}</nav><div className="sidebar-footer"><strong>{user?'PRIVATE WORKSPACE':'BROWSER STORAGE'}</strong><span>Only fictional or approved data</span></div></aside>
   {menu&&<div className="sidebar-veil" onClick={()=>setMenu(false)} />}
   <main className="main-app">{tab==='focus'||tab==='friday'?<Focus key={tab} coreSession={coreSession} stopCore={()=>{setCoreSession(false);currentRecommended()}}
     fridayOptions={tab==='friday'?{onExit:exitFriday,onCopy:expected=>{
-      try{const row=currentFridayCall(stateRef.current,expected,new Date());void copy(row.phone)}
+      try{const row=currentFridayCall(stateRef.current,expected,new Date());const paused=policy.task(row.task);if(paused)throw Error(paused);void copy(row.phone)}
       catch(e){message((e as Error).message)}
     }}:undefined}
     missedOffer={missedOffer}
     taskDraft={(task,friday)=><DraftOffer state={state} source={{taskId:task.id,friday}} current={currentDraftState} copy={copy} onSave={saveDraft}/>}
-    onQueueReview={lead=>setQueueLead(lead.id)} onActivateBestReserve={onActivateBestReserve} onWorkQueue={q=>{try{commit(s=>setWorkQueue(s,q),{replenish:false});currentRecommended()}catch(e){message((e as Error).message)}}} onSaveDescription={onSaveDescription} onSaveWebsite={onSaveWebsite} onImportCallLog={onImportCallLog} onRefillCalls={()=>{try{const r=commit(s=>replenishCallSupply(s,new Date(),true),{replenish:false});message(r.activated?`${r.activated} callable reserve companies activated. Continue with your next eligible call.`:'No reserve calls activated. Check phone details, Salesforce clearance, scoring and the maximum active prospect setting in Lead Reserve.');currentRecommended()}catch(e){message((e as Error).message)}}} feedback={feedback} feedbackStatus={feedbackStatus} syncStatus={syncStatus||'local'} onSalesforceQuickAdd={(lead,contact)=>setSFContact({leadId:lead.id,contactId:contact.id})} onSalesforceQueue={(lead,contact)=>{const r=setSFStatus({leadId:lead.id,contactId:contact.id},'needs_adding',contact.salesforceVerificationNote||'',statusStamp(contact));message(r.error||'Contact added to Salesforce queue · current task unchanged.')}} trail={trail} onRecommendedViewed={recommendedViewed} onPrevious={()=>setTrail(previousVisit)} onNext={candidate=>setTrail(t=>nextVisit(t,candidate))} onReturnRecommended={currentRecommended} onRecent={index=>setTrail(t=>({...t,index,following:false}))} onViewTask={showTask} onSaveActivity={editActivity} onTaskNote={(task,notes)=>{try{commit(s=>{const saved=core.getTask(s,task.id);if(!saved||saved.status==='pending')throw Error('Choose a historical task.');saved.reviewNotes=notes},{replenish:false});message('Review notes saved.')}catch(e){return (e as Error).message}}} onReadiness={setReadinessLead} onHistory={lead=>{setProspectFilters(emptyHistoryFilters());setHistoryScope(lead.id)}} onPostAction={(kind,lead,contact,activity)=>setPostModal({kind,leadId:lead.id,contactId:contact?.id||null,activityId:activity?.id})} draftScope={user?.id} onIndustryChange={(enabled,category)=>{try{commit(s=>setIndustryFocus(s,{enabled,category}),{replenish:false});message(enabled?'Industry Focus updated. Due promises remain visible.':'Industry Focus off · all industries available.')}catch(e){message((e as Error).message)}}} onIndustryReserve={()=>openTab('reserve')} onColdCallMode={enabled=>{try{commit(s=>setColdCallMode(s,enabled),{replenish:false})}catch(e){message((e as Error).message)}}} syncIndicator={syncIndicator} state={state} onFX={setFxLead} copy={copy} onAction={doTask} onToggleMenu={()=>setMenu(v=>!v)} onTab={(t,id)=>{setReviewId(id);openTab(t as Tab)}} onEvidence={setEvidenceLead} onFeedback={(r,reason)=>{try{commit(s=>rejectRecommendation(s,r,reason,new Date()));message('Feedback saved; recommendation deferred.');return true}catch(e){message((e as Error).message);return false}}} onStartSession={duration=>{try{commit(s=>startSession(s,duration,new Date()));message('Suggested work session started.')}catch(e){message((e as Error).message)}}} onEndSession={()=>{try{commit(endSession);message('Session ended.')}catch(e){message((e as Error).message)}}}/>:
+    onQueueReview={lead=>setQueueLead(lead.id)} onActivateBestReserve={onActivateBestReserve} onWorkQueue={q=>{try{commit(s=>setWorkQueue(s,q),{replenish:false});currentRecommended()}catch(e){message((e as Error).message)}}} onSaveDescription={onSaveDescription} onSaveWebsite={onSaveWebsite} onImportCallLog={onImportCallLog} onRefillCalls={()=>{try{const r=commit(s=>replenishCallSupply(s,new Date(),true,policy.route),{replenish:false});message(r.activated?`${r.activated} callable reserve companies activated. Continue with your next eligible call.`:'No reserve calls activated. Check phone details, Salesforce clearance, scoring and the maximum active prospect setting in Lead Reserve.');currentRecommended()}catch(e){message((e as Error).message)}}} feedback={feedback} feedbackStatus={feedbackStatus} syncStatus={syncStatus||'local'} onSalesforceQuickAdd={(lead,contact)=>setSFContact({leadId:lead.id,contactId:contact.id})} onSalesforceQueue={(lead,contact)=>{const r=setSFStatus({leadId:lead.id,contactId:contact.id},'needs_adding',contact.salesforceVerificationNote||'',statusStamp(contact));message(r.error||'Contact added to Salesforce queue · current task unchanged.')}} trail={trail} onRecommendedViewed={recommendedViewed} onPrevious={()=>setTrail(previousVisit)} onNext={candidate=>setTrail(t=>nextVisit(t,candidate))} onReturnRecommended={currentRecommended} onRecent={index=>setTrail(t=>({...t,index,following:false}))} onViewTask={showTask} onSaveActivity={editActivity} onTaskNote={(task,notes)=>{try{commit(s=>{const saved=core.getTask(s,task.id);if(!saved||saved.status==='pending')throw Error('Choose a historical task.');saved.reviewNotes=notes},{replenish:false});message('Review notes saved.')}catch(e){return (e as Error).message}}} onReadiness={setReadinessLead} onHistory={lead=>{setProspectFilters(emptyHistoryFilters());setHistoryScope(lead.id)}} onPostAction={(kind,lead,contact,activity)=>setPostModal({kind,leadId:lead.id,contactId:contact?.id||null,activityId:activity?.id})} draftScope={user?.id} onIndustryChange={(enabled,category)=>{try{commit(s=>setIndustryFocus(s,{enabled,category}),{replenish:false});message(enabled?'Industry Focus updated. Due promises remain visible.':'Industry Focus off · all industries available.')}catch(e){message((e as Error).message)}}} onIndustryReserve={()=>openTab('reserve')} onColdCallMode={enabled=>{try{commit(s=>setColdCallMode(s,enabled),{replenish:false})}catch(e){message((e as Error).message)}}} syncIndicator={syncIndicator} state={state} onFX={setFxLead} copy={copy} onAction={doTask} onToggleMenu={()=>setMenu(v=>!v)} onTab={(t,id)=>{setReviewId(id);openTab(t as Tab)}} onEvidence={setEvidenceLead} onFeedback={(r,reason)=>{try{commit(s=>rejectRecommendation(s,r,reason,new Date()));message('Feedback saved; recommendation deferred.');return true}catch(e){message((e as Error).message);return false}}} onStartSession={duration=>{try{commit(s=>startSession(s,duration,new Date()));message('Suggested work session started.')}catch(e){message((e as Error).message)}}} onEndSession={()=>{try{commit(endSession);message('Session ended.')}catch(e){message((e as Error).message)}}}/>:
   <><div className="manage-toolbar"><button className="icon-btn" title="Show navigation" onClick={()=>setMenu(v=>!v)}><Icon name="menu"/></button><span className="brand-small">ϟ Sales<span>OS</span></span><small>MANAGEMENT</small>{syncIndicator}<span className="toolbar-spacer"/><button className="btn secondary small" onClick={()=>openTab('focus')}><Icon name="bolt"/> Back to Focus</button></div>
    {currentTab==='core500'&&<Core500 state={state} onFocus={()=>{currentRecommended();setCoreSession(true);openTab('focus')}}
      onOpen={openProspect} onEvidence={setEvidenceLead} onFX={setFxLead} onQueue={l=>setQueueLead(l.id)}
@@ -264,19 +289,26 @@ function Workspace({user}:{user?:User}){
     }
     commit(fn,{replenish:false});currentRecommended();
    }} onProspect={openProspect} onSettings={()=>openTab('settings')}/>}
-   {currentTab==='emailBatch'&&<EmailBatch state={state} syncStatus={syncStatus||'local'} onEnabled={value=>{try{commit(s=>{s.settings.emailMergeMode=value?1:0},{replenish:false});currentRecommended()}catch(e){message((e as Error).message)}}} onPrepare={(subject,sender,rows,expected,mode)=>{try{const batch=commit(s=>prepareEmailBatch(s,subject,sender,rows,expected,new Date(),mode),{replenish:false});currentRecommended();return {batch}}catch(e){return {error:(e as Error).message}}}} onExport={(id,expected)=>{try{return {batch:commit(s=>exportEmailBatch(s,id,expected,new Date()),{replenish:false})}}catch(e){return {error:(e as Error).message}}}} onConfirm={(id,ids,expected,sent)=>{try{const count=commit(s=>confirmEmailBatch(s,id,ids,expected,new Date(),sent),{replenish:false});currentRecommended();message(sent?`${count} emails confirmed sent.`:`${count} rows skipped; source tasks remain pending.`)}catch(e){return (e as Error).message}}}/>}
+   {currentTab==='emailBatch'&&<EmailBatch state={state} syncStatus={syncStatus||'local'} onEnabled={value=>{try{commit(s=>{s.settings.emailMergeMode=value?1:0},{replenish:false});currentRecommended()}catch(e){message((e as Error).message)}}} onPrepare={(subject,sender,rows,expected,mode)=>{try{const batch=commit(s=>prepareEmailBatch(s,subject,sender,rows,expected,new Date(),mode,policy.route),{replenish:false});currentRecommended();return {batch}}catch(e){return {error:(e as Error).message}}}} onExport={(id,expected)=>{try{return {batch:commit(s=>exportEmailBatch(s,id,expected,new Date(),policy.route),{replenish:false})}}catch(e){return {error:(e as Error).message}}}} onConfirm={(id,ids,expected,sent)=>{try{const count=commit(s=>confirmEmailBatch(s,id,ids,expected,new Date(),sent,policy.route),{replenish:false});currentRecommended();message(sent?`${count} emails confirmed sent.`:`${count} rows skipped; source tasks remain pending.`)}catch(e){return (e as Error).message}}}/>}
    {currentTab==='opportunities'&&<Opportunities key={tab} recovery={tab==='recovery'} reviewId={reviewId} onRecovery={show=>{setReviewId(undefined);openTab(show?'recovery':'opportunities')}} state={state} onOpen={openProspect} copy={copy} onWork={task=>doTask(task,['call','callback'].includes(task.type)?'connected':'complete')} onSave={(id,input,expected,positive)=>{try{commit(s=>saveOpportunity(s,id,input,expected,new Date(),positive),{replenish:false});message(positive?'Opportunity recorded.':'Opportunity next step saved.')}catch(e){return (e as Error).message}}}/>}
    {currentTab==='prospects'&&<Prospects onSaveLeadSource={(id,value,expected)=>{
      try{commit(s=>{const lead=s.leads.find(l=>l.id===id);if(!lead)throw Error('Prospect missing.');setLeadSource(s,lead,value,expected)},{replenish:false});message('Lead source saved.')}
      catch(e){return (e as Error).message}
    }} onQueueReview={lead=>setQueueLead(lead.id)} onSaveDescription={onSaveDescription} onIndustryCategory={(id,category)=>{try{commit(s=>setLeadIndustry(s,id,category),{replenish:false});message('Company industry classification saved.')}catch(e){message((e as Error).message)}}} onAddIndustryCategory={label=>{try{const id=commit(s=>addIndustryCategory(s,label),{replenish:false});message('Industry category added.');return id}catch(e){message((e as Error).message);return null}}} onSaveWebsite={onSaveWebsite} onSalesforceCreate={(lead,contact)=>setSFContact({leadId:lead.id,contactId:contact.id})} state={state} openLeadId={focusLead} editReadiness={setReadinessLead} onUpdateFX={updateFX} onStage={stage} onStatus={status} onAddLead={addLead} onAddContact={(l,data)=>{try{const result=commit(s=>core.addContact(s,core.getLead(s,l.id),data));if(!result||result.duplicate){message(result?.duplicate?'Contact already exists.':'Enter a name or contact method.');return false}message('Contact saved.');return true}catch(e){message((e as Error).message);return false}}} onAddMethod={(l,id,kind,value)=>{try{const result=commit(s=>core.addMethod(s,core.getLead(s,l.id),core.getContact(core.getLead(s,l.id),id),kind,value));if(!result||result.duplicate){message(result?.duplicate?'Contact method already exists.':'Enter a contact method.');return false}message('Contact method saved.');return true}catch(e){message((e as Error).message);return false}}} onImport={()=>openTab('settings')}/>}
    {currentTab==='research'&&<LeadResearch seniorContacts={seniorContactTools} state={state} onCompanyContext={updates=>{try{commit(s=>applyCompanyContext(s,updates),{replenish:false});return}catch(e){return (e as Error).message}}} onTarget={value=>{try{commit(s=>setTurnoverTarget(s,value),{replenish:false});message('Turnover target saved. Existing prospects unchanged.');return}catch(e){return (e as Error).message}}} onTurnover={(id,value)=>{try{commit(s=>setCandidateTurnover(s,id,value),{replenish:false});message('Turnover evidence saved. No sales activity created.');return}catch(e){return (e as Error).message}}} onDupes={()=>openTab('dupes')} onReserve={()=>openTab('reserve')} onRegistryChecks={(checks:RegistryUpdate[])=>{try{commit(s=>applyRegistryChecks(s,checks),{replenish:false});message('Companies House profile checks saved. No Salesforce decisions were changed.');return}catch(e){return (e as Error).message}}} onWebResearch={(updates:WebResearchUpdate[])=>{try{const result=commit(s=>applyWebResearch(s,updates),{replenish:false});message(result.checked+' research records enriched; '+result.ready+' have source-linked international signals. CRM unchanged.');return}catch(e){return (e as Error).message}}} onDiscover={(rows:Discovery[],profile:ResearchSector,cursor:number,cursorKey?:ResearchSector|'hmrc-goods')=>{try{const result=commit(s=>addDiscoveries(s,rows,profile,cursor,cursorKey),{replenish:false});message(result.added+' new companies staged for research review · '+result.existing+' existing/duplicate skipped.');return}catch(e){return (e as Error).message}}} onAvailable={id=>{try{commit(s=>markAvailable(s,id),{replenish:false});message('Salesforce check saved.')}catch(e){return (e as Error).message}}} onHold={(id,owner,date)=>{try{commit(s=>markOwned(s,id,owner,date),{replenish:false});message('Salesforce-owned company banked in Duplicate Queue.')}catch(e){return (e as Error).message}}} onMove={ids=>{try{const result=commit(s=>moveCleared(s,ids),{replenish:false});message(result+' cleared companies moved to Lead Reserve. No outreach tasks created.')}catch(e){return (e as Error).message}}} onDismiss={id=>{try{commit(s=>dismissCandidate(s,id),{replenish:false});message('Research candidate dismissed.')}catch(e){return (e as Error).message}}}/>}
-   {currentTab==='reserve'&&<LeadReserve seniorContacts={seniorContactTools} state={state} onActivate={ids=>{try{const result=commit(s=>core.activateReserve(s,ids,{minScore:s.settings.reserveMinScore??60}));message(`${result.activated} prospects activated · ${result.skipped} skipped.`)}catch(e){message((e as Error).message)}}} onSettings={settings=>{try{commit(s=>{s.settings={...s.settings,...settings}});message('Reserve rules saved.')}catch(e){message((e as Error).message)}}} onImport={()=>openTab('settings')} onResearch={()=>openTab('research')} onDupeQueue={()=>openTab('dupes')} onReviewCRM={(id,clearance,note,lastActivityAt)=>{try{const result=commit(draft=>core.reviewReserveCRM(draft,id,clearance,note,{lastActivityAt}));if(result.error){message(result.error);return false}message('Salesforce check recorded.');return true}catch(e){message((e as Error).message);return false}}}/>}
+   {currentTab==='reserve'&&<LeadReserve seniorContacts={seniorContactTools} state={state} onActivate={ids=>{try{const result=commit(s=>{
+     const now=new Date(),guard=outreachPolicy(s,feed,now);
+     for(const id of ids){
+      const l=s.leads.find(row=>row.id===id);
+      if(!l||!reserveStepAllowed(s,l,now,guard.route))throw Error('Review current tasks and the first contact before activation.');
+     }
+     return core.activateReserve(s,ids,{minScore:s.settings.reserveMinScore??60});
+    });message(`${result.activated} prospects activated · ${result.skipped} skipped.`)}catch(e){message((e as Error).message)}}} onSettings={settings=>{try{commit(s=>{s.settings={...s.settings,...settings}});message('Reserve rules saved.')}catch(e){message((e as Error).message)}}} onImport={()=>openTab('settings')} onResearch={()=>openTab('research')} onDupeQueue={()=>openTab('dupes')} onReviewCRM={(id,clearance,note,lastActivityAt)=>{try{const result=commit(draft=>core.reviewReserveCRM(draft,id,clearance,note,{lastActivityAt}));if(result.error){message(result.error);return false}message('Salesforce check recorded.');return true}catch(e){message((e as Error).message);return false}}}/>}
    {currentTab==='dupes'&&<DupeQueue state={state} onReserve={()=>openTab('reserve')} onCRMCheck={(id,note,lastActivityAt)=>{try{const result=commit(s=>core.reviewReserveCRM(s,id,'hold',note,{lastActivityAt}));if(result.error){message(result.error);return false}message('CRM activity checked; reclaim date updated.');return true}catch(e){message((e as Error).message);return false}}} onRequest={(id,note)=>{try{const result=commit(s=>core.logReclaimRequest(s,id,note));if(result.error){message(result.error);return false}message('Reclaim request logged; still on hold until approved.');return true}catch(e){message((e as Error).message);return false}}} onDecision={(id,decision,note)=>{try{const result=commit(s=>core.recordReclaimDecision(s,id,decision,note));if(result.error){message(result.error);return false}message(decision==='approved'?'Approval recorded; company returned to available reserve.':'Decline recorded; company remains on hold.');return true}catch(e){message((e as Error).message);return false}}}/>}
    {currentTab==='salesforceContacts'&&<SalesforceContacts onSaveWebsite={onSaveWebsite} state={state} onStatus={setSFStatus} onSave={saveSFCopy} onBulk={(refs,status,note,expected)=>{try{commit(s=>setSalesforceStatuses(s,refs,status,note.trim()?note:undefined,expected,new Date(),true),{replenish:false})}catch(e){return (e as Error).message}}}/>}
    {currentTab==='history'&&<ActivityHistory state={state} filters={historyFilters} onFilters={setHistoryFilters} onOpen={showActivity}/>}
    {currentTab==='pipeline'&&<Pipeline state={state} onProspect={openProspect}/>}
-   {currentTab==='tasks'&&<TaskQueue state={tab==='resolution'?{...state,tasks:state.tasks.filter(t=>t.type==='research')}:state} onTask={t=>{if(['call','callback','deal','meeting','research'].includes(t.type))doTask(t,t.type==='call'?'connected':'complete');else {showTask(t);openTab('focus')}}}/>}
+   {currentTab==='tasks'&&<TaskQueue state={tab==='resolution'?{...state,tasks:state.tasks.filter(t=>t.type==='research')}:state} onTask={t=>{if(t.leadId&&policy.task(t)){openProspect(t.leadId);return}if(['call','callback','deal','meeting','research'].includes(t.type))doTask(t,t.type==='call'?'connected':'complete');else {showTask(t);openTab('focus')}}}/>}
    {currentTab==='insights'&&<Insights state={state} onProspect={openProspect}/>}
    {currentTab==='value'&&<ValueDashboard state={state} onProspect={openProspect}/>}
    {currentTab==='settings'&&<Settings onSaveBcc={value=>{try{commit(s=>setOutlookBcc(s,value),{replenish:false});message('Outlook Bcc saved.')}catch(e){message((e as Error).message)}}} onApplyCallPrep={plan=>{try{commit(s=>applyCallPreparation(s,plan,new Date()),{replenish:false})}catch(e){return (e as Error).message}}} onEvidence={setEvidenceLead} cloudPanel={workspace&&user?<CloudPanel user={user} engine={workspace.engine} snapshot={workspace.snapshot}/>:undefined} state={state} onRestore={updateState} onImport={handleImport} onEnrichmentImport={handleEnrichment} onDemo={demo} onTargets={targets=>{try{commit(s=>{s.settings={...s.settings,...targets}},{replenish:false});message('Settings saved.')}catch(e){message((e as Error).message)}}} onSequence={sequence=>{try{commit(s=>{s.sequence=sequence});message('New sequence template saved.')}catch(e){message((e as Error).message)}}} notify={message}/>}
@@ -298,5 +330,5 @@ function Workspace({user}:{user?:User}){
   {readinessLead&&<ConfirmReadiness lead={core.getLead(state,readinessLead.id)||readinessLead} onClose={()=>setReadinessLead(null)} onSubmit={submitReadiness}/>}
   {workspace?.snapshot.unsavedDocument&&<UnsavedChangeBackup engine={workspace.engine} snapshot={workspace.snapshot}/>}
   {toast&&<div className="toast" role="status">{toast.text}</div>}
- </div></DailyResearch>;
+ </div></Outreach.Provider>;
 }

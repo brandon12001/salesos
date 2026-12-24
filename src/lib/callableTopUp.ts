@@ -3,15 +3,17 @@ import {core} from './core';
 import {contactAllowed,suppressed,usableMethod} from './intelligence/eligibility';
 import {dateAge,protectedTask} from './intelligence/evidence';
 import {companyIdentity,roleRank,seniorRole} from './seniorRoles';
+import {reserveStepAllowed} from './kpiFirst';
+import type {RouteCheck} from './outreach';
 
 export const CALLABLE_TARGET=300;
 type Route={contactId:string;methodId:string;phone:string};
 type Routes=Map<string,Route[]>;
 
-function routes(s:State,l:Lead):Routes {
+function routes(s:State,l:Lead,check?:RouteCheck):Routes {
  const rows:Routes=new Map();
  for(const c of [...l.contacts].sort((a,b)=>roleRank(a.title)-roleRank(b.title))){
-  if(!c.name.trim()||!seniorRole(c.title)||!contactAllowed(s,l,c))continue;
+  if(check?.(l.id,c.id,'call')||!c.name.trim()||!seniorRole(c.title)||!contactAllowed(s,l,c))continue;
   const usable=[...c.methods].filter(m=>['mobile','phone'].includes(m.kind)&&!m.doNotCall&&usableMethod(m))
    .sort((a,b)=>Number(b.kind==='mobile')-Number(a.kind==='mobile'))
    .map(m=>({contactId:c.id,methodId:m.id,phone:core.phoneDial(m.value) as string}));
@@ -37,7 +39,7 @@ function matched(rows:Routes){
  return owners.size;
 }
 
-export function callableTopUpPlan(s:State,now:Date){
+export function callableTopUpPlan(s:State,now:Date,check?:RouteCheck){
  const promises=new Set(s.tasks.filter(t=>t.status==='pending'&&protectedTask(t)).map(t=>t.leadId));
  const allActivePhones=new Set<string>();
  const cold=(l:Lead)=>{
@@ -59,7 +61,7 @@ export function callableTopUpPlan(s:State,now:Date){
    }
   }
   if(!cold(l))continue;
-  for(const [k,v] of routes(s,l))active.set(k,v);
+  for(const [k,v] of routes(s,l,check))active.set(k,v);
  }
  const count=matched(active), minimum=s.settings.reserveMinScore??60;
  const ready:Array<{leadId:string;route:Route}>=[];
@@ -69,8 +71,10 @@ export function callableTopUpPlan(s:State,now:Date){
   if(!identity||activeIdentity.has(identity)||l.companyNumber&&activeNumbers.has(l.companyNumber)
    ||!cold(l)||core.reserveEligibility(s,l,minimum)||!core.commercialAutoEligible(s,l)
    ||s.tasks.some(t=>t.leadId===l.id&&t.status==='pending'))continue;
-  const candidate=routes(s,l);
-  const route=[...candidate.values()].flat().find(r=>!allActivePhones.has(r.phone));
+  const candidate=routes(s,l,check);
+  // The stock top-up deliberately assigns a named senior contact. Verify
+  // that exact first task, including its method, before changing the pool.
+  const route=[...candidate.values()].flat().find(r=>!allActivePhones.has(r.phone)&&reserveStepAllowed(s,l,now,check,r));
   if(!route)continue;
   const combined=new Map([...active,...candidate]),next=matched(combined);
   if(next<=projected||next>CALLABLE_TARGET)continue;
@@ -83,9 +87,9 @@ export function callableTopUpPlan(s:State,now:Date){
  return {count,projected,ready};
 }
 
-export function topUpCallableProspects(s:State,now:Date){
+export function topUpCallableProspects(s:State,now:Date,check?:RouteCheck){
  if(s.settings.callableTopUp!==1)return 0;
- const {ready}=callableTopUpPlan(s,now);let added=0;
+ const {ready}=callableTopUpPlan(s,now,check);let added=0;
  for(const choice of ready){
   const offset=s.tasks.length;
   const result=core.activateReserve(s,[choice.leadId],{minScore:s.settings.reserveMinScore??60,automatic:true});

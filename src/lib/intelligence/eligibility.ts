@@ -5,7 +5,7 @@ import {dateAge,intelligenceData,isDue,localDate,protectedTask} from './evidence
 const key=(v:string)=>v.trim().toLowerCase().replace(/\s+/g,' ');
 const phone=(v:string)=>{let p=v.replace(/[^\d+]/g,'');if(p.startsWith('00'))p='+'+p.slice(2);if(p.startsWith('0'))p='+44'+p.slice(1);if(/^44\d/.test(p))p='+'+p;return p};
 export function usableMethod(m:Method){
- if(!m.value||!['valid','unverified'].includes(m.status))return false;
+ if(!m.value||m.doNotCall||!['valid','unverified'].includes(m.status))return false;
  if(['phone','mobile'].includes(m.kind))return /^\+?[1-9]\d{7,14}$/.test(phone(m.value));
  if(m.kind==='email')return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.value);
  return /^https:\/\/(www\.)?linkedin\.com\/in\/[^\s/]+\/?$/i.test(m.value);

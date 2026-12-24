@@ -3,6 +3,13 @@
 export type BuyerSignalKind = 'stop'|'decline'|'bounce'|'wait'|'referral'|'invitation'|'onboarding'|'payment'|'pricing';
 export type BuyerSignal = {kind:BuyerSignalKind; quote:string};
 
+// A note may describe the buyer promising to call us, even if the outcome
+// dropdown says "Callback requested". Preserve the note for human review.
+const inbound = /\b(?:he|she|they|buyer|customer|client|contact|fd|cfo)(?: (?:said|promised|agreed)(?: that)?(?: (?:he|she|they))?)?(?: will| would| was going to| is going to| to|'ll|'d|'s) (?:give (?:me|us) a (?:call|ring)|(?:call|ring|phone)(?: me| us)? back|(?:come|get) back(?: to (?:me|us))?|(?:call|ring|phone) (?:me|us)|revert)\b/gi;
+export function buyerWillRespond(text:string){
+ return text.replace(/[’‘]/g,"'").search(inbound)>=0;
+}
+
 // Safety and timing take precedence when a note contains several signals.
 // Require phrases: e.g. "sent email", "in a meeting" and "happy with bank"
 // alone say nothing about delivery, a booking, or a refusal.
@@ -25,6 +32,11 @@ const rules: [BuyerSignalKind, RegExp[]][] = [
     /\bbounced(?: back)?(?= e-?mail\b)|(?:^|[.;,] {0,3})bounced(?: back)?(?=[.,;!]|$)/gi,
   ]],
   ['wait', [
+    inbound,
+    /\b(?:call|contact|speak to|ring|reconnect with) (?:him|her|me|us|them) (?:back )?(?:in|after|once|when|next|around|later|from)\b/gi,
+    /\b(?:call|ring|contact) (?:(?:him|her|me|us|them) (?:back )?|back )(?:on |at |for )?(?:tomorrow|today|monday|tuesday|wednesday|thursday|friday|saturday|sunday|\d{1,4}(?:st|nd|rd|th|am|pm)?(?=[:./ -]|$))/gi,
+    /\b(?:agreed to|requested|asked for) (?:a )?(?:call|callback|follow[ -]?up|meeting) (?:in|after|once|when|next|around|later|from)\b/gi,
+    /\b(?:wait|hold off|come back|callback|call back|follow[ -]?up|reconnect|contact|revisit) (?:until |in |for |after )?q[1-4]\b/gi,
     /\b(?:will|would|'ll|to) (?:(?:come|get) back to (?:me|us|you)|revert)\b|\b(?:they|buyer|she|he|i|we)(?: will| would|'ll) (?:come|get|call) back(?=[.!;,]|$)/gi,
     /\b(?:asked|requested) (?:us |me )?(?:to )?(?:wait|defer|hold off|be called back|call (?:him |her |them |me )?back|(?:a )?callback)\b/gi,
     /\bno (?:calls|emails|contact) (?:before|until)\b/gi,
@@ -49,6 +61,7 @@ const rules: [BuyerSignalKind, RegExp[]][] = [
     /\b(?:speak to|contact|talk to|ask for) (?:our |the |their )?(?:treasury|fd|cfo|finance|head of finance|accounts)\b|\b(?:treasury|finance|fd|cfo) (?:team )?(?:handles?|manages?|controls?) (?:fx|currency|payments)\b/gi,
   ]],
   ['pricing', [
+    /\b(?:agreed to|asked for|requested|open to|happy to do) (?:a |an )?(?:rate|spot|price|pricing|fx) comp(?:arison)?\b/gi,
     /\b(?:asked for|requested|wants?|open to|interested in|would consider|considering) (?:us to |to discuss |a |an )?(?:rate |price |pricing |fx |spot )?(?:comparison|quote|pricing|rates?)\b/gi,
     /\b(?:agreed|happy|wants?|willing|offered) to compare\b|\b(?:locking|lock|fix) (?:in )?(?:q[1-4] )?(?:rates?|cover)\b/gi,
   ]],
@@ -63,10 +76,12 @@ function excerpt(text:string, index:number, length:number):string {
   return (before + after).trim();
 }
 
-export function buyerSignal(text:string):BuyerSignal|null {
-  if (typeof text !== 'string' || !text.trim()) return null;
+// Yield one excerpt per kind so independent restrictions in the same note
+// survive. Callers needing only the highest priority hint can stop early.
+export function* buyerSignals(text:string):Generator<BuyerSignal> {
+  if (typeof text !== 'string' || !text.trim()) return;
   const note = text.trimEnd().replace(/[’‘]/g, "'").replace(/[‐‑–]/g, '-');
-  for (const [kind, patterns] of rules) {
+  kinds: for (const [kind, patterns] of rules) {
     for (const pattern of patterns) {
       for (const match of note.matchAll(pattern)) {
         const index = match.index;
@@ -74,9 +89,13 @@ export function buyerSignal(text:string):BuyerSignal|null {
         if (/\b(?:no|not|never|hasn't|didn't|without|no evidence of) (?:been |an? |explicitly |actually )?$/i.test(prefix)) continue;
         if (kind==='stop' && /\b(?:click here to|click to|link to) $/i.test(prefix)) continue;
         if (kind==='pricing' && /\b(?:i|we) $/i.test(prefix)) continue;
-        return {kind, quote:excerpt(text,index,match[0].length)};
+        yield {kind, quote:excerpt(text,index,match[0].length)};
+        continue kinds;
       }
     }
   }
-  return null;
+}
+
+export function buyerSignal(text:string):BuyerSignal|null {
+  return buyerSignals(text).next().value ?? null;
 }

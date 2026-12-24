@@ -35,7 +35,13 @@ try {
  assert.equal(top.callableTopUpPlan(s,now).count,299);
  assert.equal(top.topUpCallableProspects(s,now),0);
  s.settings.callableTopUp=1;
- assert.equal(top.topUpCallableProspects(s,now),1);
+ const pause=(id,_contact,_type,t)=>id===more.id||id===good.id&&t?.methodId?'Review exact first call':'';
+ assert.equal(top.topUpCallableProspects(s,now,pause),0,'check assigned senior route before activation');
+ assert.equal(good.leadPool,'reserve');
+ assert.equal(more.leadPool,'reserve');
+ const juniorOnly=(_id,contact)=>contact===badPreferred.id?'Junior contact paused':'';
+ assert.equal(top.callableTopUpPlan(s,now,juniorOnly).ready[0].route.contactId,good.contacts.find(c=>c.title==='Finance Director').id);
+ assert.equal(top.topUpCallableProspects(s,now,juniorOnly),1);
  assert.equal(top.callableTopUpPlan(s,now).count,300);
  const added=s.tasks.find(t=>t.leadId===good.id&&t.status==='pending'&&t.type==='call');
  assert.equal(added.contactId,good.contacts.find(c=>c.title==='Finance Director').id);

@@ -5,6 +5,7 @@ import {FEEDBACK_REASONS} from '../lib/intelligence/types';
 import {commercialFor,intelligenceData,momentumFor} from '../lib/intelligence/evidence';
 import {evaluate,weights} from '../lib/intelligence/engine';
 import {MIN_SAMPLE,observedResults} from '../lib/intelligence/analytics';
+import {useOutreach} from './Outreach';
 import {planSession} from '../lib/intelligence/session';
 import {Field} from './Dialogs';
 import {Badge,Icon} from './UI';
@@ -21,7 +22,8 @@ export function RecommendationDetails({recommendation:r,alternatives,onSelect,on
 export function PowerHour({state,now,onStart,onEnd,taskLabel}:{taskLabel:(task:Task)=>string;state:State;now:Date;onStart:(duration:30|45|60)=>void;onEnd:()=>void}){
  const [duration,setDuration]=useState<30|45|60>(60),session=state.intelligence?.session;
  const endsAt=session?new Date(session.endsAt):new Date(+now+duration*60000);
- const plan=useMemo(()=>planSession(state,now,endsAt),[state,now,endsAt.getTime()]);
+ const {policy}=useOutreach();
+ const plan=useMemo(()=>planSession(state,now,endsAt,policy.task),[state,now,endsAt.getTime(),policy]);
  return <details className="power-hour"><summary>Intelligent Power Hour{session?` · ${plan.remainingMinutes} min remaining`:''}</summary><div className="button-row"><label>Available time<select aria-label="Power Hour duration" value={session?.duration||duration} disabled={!!session} onChange={e=>setDuration(Number(e.target.value) as 30|45|60)}>{[30,45,60].map(n=><option key={n} value={n}>{n} minutes</option>)}</select></label>{session?<button className="btn secondary small" onClick={onEnd}>End session</button>:<button className="btn primary small" onClick={()=>onStart(duration)}>Start suggested session</button>}</div>
   <p className="hint">Estimates adapt to elapsed time and recorded outcomes. They do not change logged dial or KPI minutes. Agreed commitments reserve time; no calendar availability is assumed.</p>
   <ol>{plan.actions.map(a=><li key={a.recommendation.id}>{a.recommendation.company} · {taskLabel(a.recommendation.task)} · {a.recommendation.effortMinutes} min{a.recommendation.protected?' · agreed commitment':''}</li>)}</ol>

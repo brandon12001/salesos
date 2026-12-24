@@ -5,9 +5,11 @@ import {leadFactory} from '../lib/leadFactory';
 import {profile,readFindings,type Finding,type Profile,type ResearchRow} from '../lib/dailyResearch';
 import './DailyResearch.css';
 
-type Feed={rows:Map<string,ResearchRow>;status:'local'|'loading'|'ready'|'error'};
+import {useOutreach} from './Outreach';
+import type {Feed} from '../lib/outreach';
 const empty:Feed={rows:new Map(),status:'local'};
 const Research=createContext<Feed>(empty);
+export const useDailyFeed=()=>useContext(Research);
 
 export function DailyResearch({userId,children}:{userId?:string;children:ReactNode}){
  const [feed,setFeed]=useState<Feed>(userId?{rows:new Map(),status:'loading'}:empty);
@@ -60,14 +62,16 @@ export function ResearchCard({state,lead,now,compact=false,contactId,question=fa
  state:State;lead:Lead;now:Date;compact?:boolean;contactId?:string;question?:boolean
 }){
  const feed=useContext(Research);
+ const {policy}=useOutreach();
  const p=profile(state,lead,feed.rows.get(lead.id),now);
  if(p.excluded)return null;
  const {brief,registry}=p;
+ const paused=policy.checks.get(lead.id)?.some(c=>policy.open(c)&&(!contactId||!c.contactId||contactId===c.contactId));
  const people=contactId?p.people.filter(r=>r.contact.id===contactId):p.people;
  if(compact&&!brief&&!registry&&!people.some(r=>r.role||r.warning||r.office)&&!p.alert)return null;
  const title=compact?'Company & people':'Public research';
  return <div className="dr">
-  <Alerts p={p} contactId={contactId}/>
+  {compact&&paused&&<Alerts p={p} contactId={contactId}/>}
   <details open={!compact}>
    <summary>{title} · {p.companyFresh?'Business source checked':p.gap}</summary>
    {feed.status==='error'&&<small>Refresh failed. Check sources before use.</small>}
@@ -75,7 +79,7 @@ export function ResearchCard({state,lead,now,compact=false,contactId,question=fa
     {!p.companyFresh&&<small>Business evidence is at least 30 days old.</small>}
     {question&&brief.question&&p.companyFresh&&!p.hasAlert&&p.peopleAllowed&&<div>Discovery question · {brief.question}</div>}
    </div>}
-   {registry&&!registry.review&&<div className="dr-item">{registry.fact} <Source item={registry}/></div>}
+   {registry&&(!registry.review||!paused)&&<div className="dr-item">{registry.fact} <Source item={registry}/></div>}
    {people.map(({contact,role,office,authority,roleFresh})=><div className="dr-item" key={contact.id}>
     <b>{contact.name}</b> · {contact.title||'Title missing'}
     {role?<div>{roleFresh?'Published role':'Older role evidence'} · {role.fact} <Source item={role}/></div>:<small>No independent job title check</small>}
@@ -89,12 +93,14 @@ export function ResearchCard({state,lead,now,compact=false,contactId,question=fa
 
 export function ResearchOverview({state,now,select}:{state:State;now:Date;select:(id:string)=>void}){
  const {rows,status}=useContext(Research);
+ const {policy}=useOutreach();
  const profiles=useMemo(()=>state.leads.map(l=>profile(state,l,rows.get(l.id),now)),[state,rows,now]);
  const pool=profiles.filter(p=>!p.excluded),people=pool.flatMap(p=>p.people);
- const candidates=leadFactory(state).candidates.map(c=>({c,f:readFindings(c,rows.get(c.id),now).find(i=>i.kind==='registry')})).filter(x=>!!x.f);
+ const candidates=leadFactory(state).candidates.map(c=>({c,f:readFindings(c,rows.get(c.id),now).find(i=>i.kind==='registry'||i.kind==='warning')})).filter(x=>!!x.f);
+ const flagged=(f?:Finding)=>!!f?.review||f?.kind==='warning';
  const [group,choose]=useState('flags'),[term,search]=useState(''),[limit,more]=useState(8);
  const groups:Record<string,[string,(p:Profile)=>boolean]>={
-  flags:['Check first',p=>p.hasAlert],
+  flags:['Check first',p=>policy.mismatch.has(p.lead.id)||!!policy.checks.get(p.lead.id)?.some(policy.open)],
   fresh:['Business evidence',p=>p.companyFresh],
   missing:['Needs fresh evidence',p=>!p.companyFresh],
   titles:['Published roles',p=>p.people.some(r=>r.roleFresh)],
@@ -115,7 +121,7 @@ export function ResearchOverview({state,now,select}:{state:State;now:Date;select
    <button key={p.lead.id} onClick={()=>select(p.lead.id)}><b>{p.lead.company}</b>
     <span>{p.alert?.fact||p.flags[0]?.warning?.fact||p.gap}</span></button>)}</div>
   {result.length>limit&&<button className="text-toggle" onClick={()=>more(limit+16)}>Show more · {result.length-limit} remaining</button>}
-  {!!candidates.length&&<details className="dr"><summary>Candidate register checks · {candidates.length} reviewed · {candidates.filter(x=>x.f?.review).length} flagged</summary>
-   {candidates.sort((a,b)=>Number(!!b.f?.review)-Number(!!a.f?.review)).map(({c,f})=><div className="dr-item" key={c.id}><b>{c.company}</b> · {f!.fact} <Source item={f!}/></div>)}</details>}
+  {!!candidates.length&&<details className="dr"><summary>Candidate checks · {candidates.length} reviewed · {candidates.filter(x=>flagged(x.f)).length} flagged</summary>
+   {candidates.sort((a,b)=>Number(flagged(b.f))-Number(flagged(a.f))).map(({c,f})=><div className="dr-item" key={c.id}><b>{c.company}</b> · {f!.fact} <Source item={f!}/></div>)}</details>}
  </section>;
 }

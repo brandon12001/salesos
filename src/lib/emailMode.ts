@@ -40,7 +40,8 @@ const emailActivity=(s:State,a:State['activities'][number])=>!!a.emailRecipient|
 const recent=(a:State['activities'][number],now:Date)=>+now-Date.parse(a.at)>=0&&+now-Date.parse(a.at)<30*86400000;
 const addr=(v:string)=>v.trim().toLowerCase();
 export type QueueRow={entry:Entry;lead?:Lead;status:'ready'|'missing'|'held'|'opened'|'sent';reason:string;draft?:Opened;task?:Task};
-export function emailModeQueue(s:State,now:Date):QueueRow[]{
+import type {RouteCheck} from './outreach';
+export function emailModeQueue(s:State,now:Date,check?:RouteCheck):QueueRow[]{
  const data=emailModeData(s),history=conversationIndex(s,now),bcc=outlookPreferences(s).bcc,emails=s.activities.filter(a=>emailActivity(s,a)&&recent(a,now));
  const matches=new Map<string,Lead[]>();for(const l of s.leads){const k=companyIdentity(l.company);matches.set(k,[...(matches.get(k)||[]),l]);}
  const used=new Set<string>(),usedLead=new Set<string>();
@@ -63,6 +64,7 @@ export function emailModeQueue(s:State,now:Date):QueueRow[]{
   const candidates=l.contacts.filter(c=>seniorRole(c.title)&&c.name.trim()&&(!dueEmail||c.id===dueEmail.contactId)).sort((a,b)=>roleRank(a.title)-roleRank(b.title)||a.id.localeCompare(b.id));
   let heldReason='';
   for(const c of candidates){
+   const reason=check?.(l.id,c.id,'email',dueEmail);if(reason){heldReason=reason;continue}
    const preference=outlookPreferences(s).contacts?.[c.id];
    const brief=history.get(l.id)?.contacts.get(c.id)?.brief;
    if(preference?.hold||(preference?.from&&localDate(now)<preference.from)||
@@ -86,8 +88,8 @@ export function emailModeQueue(s:State,now:Date):QueueRow[]{
   return result('missing',dueEmail?'Check the senior contact and address on the existing email task.':'Needs an eligible senior business email.',l);
  });
 }
-export function openEmailModeDraft(s:State,company:string,expected:Opened,now:Date){
- const row=emailModeQueue(s,now).find(r=>key(r.entry)===companyIdentity(company));
+export function openEmailModeDraft(s:State,company:string,expected:Opened,now:Date,check?:RouteCheck){
+ const row=emailModeQueue(s,now,check).find(r=>key(r.entry)===companyIdentity(company));
  if(row?.status!=='ready'||!row.draft||JSON.stringify(row.draft)!==JSON.stringify(expected))throw Error('Recipient or eligibility changed; refresh the queue.');
  row.entry.opened={...row.draft,openedAt:now.toISOString()};
  return row.entry.opened;

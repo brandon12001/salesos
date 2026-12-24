@@ -1,3 +1,4 @@
+import {useOutreach} from './Outreach';
 import {useMemo,useState} from 'react';
 import type {State} from '../types';
 import {emailModeData,emailModeQueue,importEmailModePack,openEmailModeDraft,confirmEmailModeSent,resetEmailModeDraft,setEmailModeDate} from '../lib/emailMode';
@@ -6,7 +7,8 @@ type Props={state:State;syncStatus:string;mutate:(fn:(s:State)=>unknown)=>void;o
 export function EmailMode({state,syncStatus,mutate,onProspect,onSettings}:Props){
  const [later,setLater]=useState<string[]>([]);
  const [filter,setFilter]=useState('ready'),[selected,setSelected]=useState(''),[error,setError]=useState('');
- const rows=useMemo(()=>emailModeQueue(state,new Date()),[state]),data=emailModeData(state);
+ const {policy}=useOutreach();
+ const rows=useMemo(()=>emailModeQueue(state,new Date(),policy.route),[state,policy]),data=emailModeData(state);
  // commit() clones the workspace, persists it locally, then publishes that exact
  // document. Only this confirmation can unlock a handoff before its cloud receipt.
  const [confirmed,setConfirmed]=useState<ReturnType<typeof confirmEmailModeSent>>();
@@ -42,8 +44,9 @@ export function EmailMode({state,syncStatus,mutate,onProspect,onSettings}:Props)
  <details><summary>Research and source</summary><p>{row.entry.fact}</p><small>{row.entry.source}</small></details>
  {row.draft&&<><strong>To: {row.draft.to}</strong><details><summary>Salesforce BCC included</summary><small style={{overflowWrap:'anywhere'}}>{row.draft.bcc}</small></details><strong>Subject: {row.draft.subject}</strong><p style={{whiteSpace:'pre-wrap'}}>{row.draft.body}</p></>}
  {!row.draft&&!row.entry.hold&&<details><summary>Preview prepared copy</summary><strong>{row.entry.subject}</strong><p style={{whiteSpace:'pre-wrap'}}>{row.entry.body}</p></details>}
+ {row.status==='opened'&&row.draft&&policy.route(row.draft.leadId,row.draft.contactId,'email')&&<p className="os-flag">Outreach paused since opening. Close any unsent draft. Reconcile only mail you actually sent.</p>}
  {row.reason&&<p className="hint">{row.reason}</p>}
- {row.status==='ready'&&row.draft&&<a className="btn primary" href={canOpen?outlookLink(row.draft):undefined} aria-disabled={!canOpen} onClick={e=>{if(!canOpen||!act(s=>openEmailModeDraft(s,row.entry.company,row.draft!,new Date())))e.preventDefault();else{setFilter('opened');setSelected(row.entry.company)}}}>Open in Outlook</a>}
+ {row.status==='ready'&&row.draft&&<a className="btn primary" href={canOpen?outlookLink(row.draft):undefined} aria-disabled={!canOpen} onClick={e=>{if(!canOpen||!act(s=>openEmailModeDraft(s,row.entry.company,row.draft!,new Date(),policy.route)))e.preventDefault();else{setFilter('opened');setSelected(row.entry.company)}}}>Open in Outlook</a>}
  {filter==='ready'&&row.status==='ready'&&shown.length>1&&<button className="btn secondary" onClick={()=>skip(row.entry.company)}>Skip for now</button>}
  {row.status==='opened'&&<><button className="btn primary" disabled={!durable} onClick={()=>confirmSent(row.entry.company)}>Confirm sent &amp; next</button><button className="btn secondary" disabled={!durable} onClick={()=>{if(window.confirm('Confirm this draft was NOT sent and close the Outlook draft before reopening.'))if(act(s=>resetEmailModeDraft(s,row.entry.company))){setFilter('ready')}}}>Not sent — reset draft</button></>}
  </section>}

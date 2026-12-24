@@ -69,7 +69,7 @@
   const getTask=(s,id)=>s.tasks.find(x=>x.id===id);
   const getContact=(l,id)=>l?.contacts?.find(c=>c.id===id) || null;
   const methods=(c,kind)=>c?.methods?.filter(m=>!kind||m.kind===kind)||[];
-  const usable=(m)=>m&&m.value&&m.status!=='invalid'&&m.status!=='blocked';
+  const usable=(m)=>m&&m.value&&!m.doNotCall&&m.status!=='invalid'&&m.status!=='blocked';
   const bestMethod=(c,kind)=>methods(c,kind).find(usable)||null;
   const anyPhone=c=>bestMethod(c,'mobile')||bestMethod(c,'phone');
   const canContact=c=>c&&c.active!==false&&c.roleStatus!=='left_company'&&c.roleStatus!=='not_responsible'&&!c.optedOut;
@@ -736,29 +736,29 @@
     }
     return result;
   }
-  function autoReplenishReserve(s){
+  function autoReplenishReserve(s,allowLead=()=>true,allowTask=()=>true){
     if(!s.settings.reserveAutoActivate)return {activated:0,skipped:0,names:[]};
-    if(s.settings.reserveIntelligentRefill)return intelligentReplenishReserve(s);
+    if(s.settings.reserveIntelligentRefill)return intelligentReplenishReserve(s,allowLead,allowTask);
     const floor=clamp(s.settings.reserveSupplyFloor,1,200);
     const horizon=businessAdd(today(),clamp(s.settings.supplyDays,2,20)-1);
-    const supplied=pending(s).filter(t=>t.dueAt<=horizon&&(!t.leadId||commercialAutoEligible(s,getLead(s,t.leadId)))).length;
+    const supplied=pending(s).filter(t=>allowTask(t)&&t.dueAt<=horizon&&(!t.leadId||commercialAutoEligible(s,getLead(s,t.leadId)))).length;
     const cap=clamp(s.settings.reserveActiveCap,1,2000);
     const activeCount=s.leads.filter(l=>l.leadPool!=='reserve'&&l.status==='Active'&&l.stage!=='First Trade').length;
     const slots=Math.min(clamp(s.settings.reserveActivationBatch,1,25),floor-supplied,cap-activeCount);
     if(slots<=0)return {activated:0,skipped:0,names:[]};
     const minimum=clamp(s.settings.reserveMinScore,0,100);
-    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)&&commercialAutoEligible(s,l)).slice(0,slots).map(l=>l.id);
+    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)&&commercialAutoEligible(s,l)&&allowLead(l)).slice(0,slots).map(l=>l.id);
     return activateReserve(s,ids,{minScore:minimum,automatic:true});
   }
   // Opt-in refinement of the existing replenisher, not a parallel intake queue.
   // Only currently available safe work counts; future cadence cannot hide a shortage.
-  function intelligentReplenishReserve(s){
+  function intelligentReplenishReserve(s,allowLead=()=>true,allowTask=()=>true){
     const empty={activated:0,skipped:0,names:[]};
     const clearance=l=>l.crmClearance==='cleared'&&validPastDate(l.crmCheckedAt)&&daysBetween(today(),l.crmCheckedAt)<=30;
     const valid=m=>usable(m)&&['valid','unverified'].includes(m.status)&&(['mobile','phone'].includes(m.kind)?/^\+?[1-9]\d{7,14}$/.test(phoneDial(m.value)):m.kind==='email'?/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.value):false);
     const contactable=l=>l.contacts.some(c=>canContact(c)&&!isSuppressed(s,l,c)&&c.methods.some(valid));
     const available=pending(s).filter(t=>{
-      if(!isDue(t))return false;const l=getLead(s,t.leadId);if(!l)return true;if(!clearance(l)||!commercialAutoEligible(s,l))return false;
+      if(!isDue(t)||!allowTask(t))return false;const l=getLead(s,t.leadId);if(!l)return true;if(!clearance(l)||!commercialAutoEligible(s,l))return false;
       if(['call','callback','email'].includes(t.type)){
         const cs=l.contacts.filter(c=>canContact(c)&&!isSuppressed(s,l,c)&&(!t.contactId||c.id===t.contactId));
         return cs.some(c=>c.methods.some(m=>valid(m)&&(!t.methodId||m.id===t.methodId)&&(t.type==='email'?m.kind==='email':['mobile','phone'].includes(m.kind))));
@@ -774,7 +774,7 @@
     const prior=s.meta.intelligentRefill;
     if(prior&&prior.day===today()&&prior.completed===completed)return empty;
     const minimum=clamp(s.settings.reserveMinScore??65,0,100);
-    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)&&commercialAutoEligible(s,l)&&contactable(l)).slice(0,slots).map(l=>l.id);
+    const ids=reserveRank(s).filter(l=>!reserveEligibility(s,l,minimum)&&commercialAutoEligible(s,l)&&allowLead(l)&&contactable(l)).slice(0,slots).map(l=>l.id);
     const result=activateReserve(s,ids,{minScore:minimum,automatic:true});
     s.meta.intelligentRefill={day:today(),completed};
     if(result.activated){
