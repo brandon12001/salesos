@@ -81,6 +81,20 @@ async function exercise(browser){
   await summary.waitFor();
   assert.match(await page.locator('.focus-card').innerText(),/Fictional Eligible/);
   assert.deepEqual((await state()).activities,before.activities);
+  // The only other call is paused. The last completed call is still reachable.
+  await page.getByRole('button',{name:/^Connected \/ Log/}).click();
+  const dialog=page.getByRole('dialog',{name:'Log outcome'});
+  await dialog.getByLabel('Call notes (optional)',{exact:true}).fill('Fictional buyer discussed payments');
+  await dialog.getByRole('button',{name:'Save & Stay',exact:true}).click();
+  const notes=page.getByLabel('Saved call notes',{exact:true});
+  await notes.waitFor();
+  const logged=await state();
+  await page.getByRole('button',{name:'Return to current recommended task',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:/^Connected \/ Log/}).count(),0);
+  await page.getByRole('button',{name:'Previous task',exact:true}).click();
+  await notes.waitFor();
+  assert.equal(await notes.inputValue(),'Fictional buyer discussed payments');
+  assert.deepEqual(await state(),logged);
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   console.log('PASS: scoped research pause, evidence review, FX authority, unchanged outcomes and renewed hold on changed source.');
  }finally{await page.close();await vite.close()}

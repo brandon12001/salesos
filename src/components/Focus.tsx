@@ -174,7 +174,11 @@ export function Focus({coreSession,stopCore,fridayOptions,missedOffer,taskDraft,
  const hasForward=scoped?nextIndex!==undefined:trail.index<trail.entries.length-1;
  const previousTask=()=>{if(!scoped)onPrevious();else if(previousIndex!==undefined)onRecent(previousIndex)};
  const nextTask=()=>{if(!scoped)onNext(next);else if(nextIndex!==undefined)onRecent(nextIndex);else if(next)onViewTask(next)};
- const previous=friday ? friday.previous : hasPrevious ? previousTask : undefined;
+ // When the queue is empty there is no new visit after the last saved result.
+ // Return to that result without re-opening a future or paused outreach task.
+ const lastResult=!t&&trail.following?trail.entries.map((_,i)=>i)
+   .filter(i=>(!scoped||inSessionHistory(i))&&historyTask(i).status==='completed').pop():undefined;
+ const previous=friday ? friday.previous : lastResult!==undefined?()=>onRecent(lastResult):hasPrevious ? previousTask : undefined;
  const forward=friday ? friday.next : hasForward||next ? nextTask : undefined;
  const sector=!friday&&industry.enabled?industryOptions(state).find(option=>option.id===industry.category):undefined;
  const bestFit=l?classes.get(l.id)?.bestFit:null;
